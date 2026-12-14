@@ -1,6 +1,7 @@
 const path = require('path');
 const express = require('express');
 const Stripe = require('stripe');
+const { quotePaymentReturnUrl, quoteStripeErrorDiagnostic } = require('./stripe-quote-return-url.cjs');
 const dotenv = require('dotenv');
 const Airtable = require('airtable');
 const { cert, getApps, initializeApp } = require('firebase-admin/app');
@@ -2567,7 +2568,15 @@ app.post('/api/gmail/send-quote', async (req, res) => {
     } else {
       try {
         const amountCents = Math.round((effectiveDepositTotal || 0) * 100);
-        const appBaseUrl = process.env.APP_BASE_URL || 'http://localhost:3002';
+        const returnTarget = quotePaymentReturnUrl({
+          appBaseUrl: process.env.APP_BASE_URL,
+          vercelEnv: process.env.VERCEL_ENV,
+          nodeEnv: process.env.NODE_ENV,
+          dryRun: DRY_RUN_MODE,
+        });
+        if (returnTarget.ignoredProductionConfig) {
+          console.warn('STRIPE_QUOTE_RETURN_URL_CONFIG_IGNORED: using approved production origin');
+        }
 
         const paymentLink = await runWithTimeout(
           'Creazione payment link Stripe',
@@ -2589,7 +2598,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
               after_completion: {
                 type: 'redirect',
                 redirect: {
-                  url: `${appBaseUrl}/?session_id={CHECKOUT_SESSION_ID}#success`,
+                  url: returnTarget.url,
                 },
               },
               metadata: {
@@ -2604,9 +2613,14 @@ app.post('/api/gmail/send-quote', async (req, res) => {
           STRIPE_OPERATION_TIMEOUT_MS
         );
         stripeUrl = paymentLink.url;
-        console.log(`✅ Link pagamento creato (valido ${PAYMENT_LINK_VALID_HOURS} ore): ${stripeUrl}`);
+        console.log('✅ Link pagamento preventivo creato');
       } catch (stripeErr) {
-        console.warn('⚠️ Impossibile creare Payment Link Stripe, continuo invio senza Stripe:', stripeErr.message);
+        console.warn(
+          stripeErr?.message === 'STRIPE_QUOTE_RETURN_URL_INVALID'
+            ? 'STRIPE_QUOTE_RETURN_URL_INVALID: config rejected, sending quote without Stripe'
+            : 'STRIPE_QUOTE_PAYMENT_LINK_FAILED: sending quote without Stripe',
+          quoteStripeErrorDiagnostic(stripeErr)
+        );
       }
     }
 
