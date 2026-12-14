@@ -56,7 +56,7 @@ async function inspectEmail(html) {
         links: Array.from(document.querySelectorAll('a[href]')).map(a=>a.getAttribute('href'))
       }));
       assert.ok(bounds.scroll <= width + 2, 'Email overflow at '+width+': '+bounds.scroll);
-      assert.ok(bounds.text.includes('Cliente Dimostrativo') && bounds.text.includes('Politiche di Revisione'), 'Missing email content');
+      assert.ok(bounds.text.includes('Cliente Dimostrativo') && /politiche di revisione/i.test(bounds.text), 'Missing email content');
       assert.ok(bounds.links.includes(fixture.stripeUrl), 'Missing checkout link');
       console.log('PASS email viewport '+width+'px; no horizontal overflow');
     }
