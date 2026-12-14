@@ -33,11 +33,14 @@ const PAYMENT_LINK_VALID_HOURS = 24;
 /** Acconto cliente: fisso protocollo (allineato al preventivatore). */
 const FIXED_CLIENT_DEPOSIT_PERCENT = 30;
 
+const { resolveClientsTarget, encodeClientFields } = require('./airtable-clients-target.cjs');
+
 // Configurazione Airtable
 const AIRTABLE_TOKEN = (process.env.AIRTABLE_TOKEN || '').trim();
 const AIRTABLE_BASE_ID = (process.env.AIRTABLE_BASE_ID || 'appUdRyFNW5MRb2Be').trim();
 const AIRTABLE_CLIENTS_TABLE = (process.env.AIRTABLE_CLIENTS_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Clienti').trim();
-const AIRTABLE_TABLE_NAME = AIRTABLE_CLIENTS_TABLE;
+const airtableClientsTarget = resolveClientsTarget(AIRTABLE_BASE_ID, AIRTABLE_CLIENTS_TABLE);
+const AIRTABLE_TABLE_NAME = airtableClientsTarget?.tableId;
 const FIREBASE_PROJECT_ID = (process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '').trim();
 const FIREBASE_CLIENT_EMAIL = (process.env.FIREBASE_CLIENT_EMAIL || '').trim();
 const FIREBASE_PRIVATE_KEY = (process.env.FIREBASE_PRIVATE_KEY || '').trim().replace(/\\n/g, '\n');
@@ -388,10 +391,10 @@ if (DRY_RUN_MODE) {
 }
 
 let airtableBase = null;
-if (AIRTABLE_TOKEN && AIRTABLE_BASE_ID) {
+if (AIRTABLE_TOKEN && airtableClientsTarget) {
   try {
     Airtable.configure({ apiKey: AIRTABLE_TOKEN });
-    airtableBase = Airtable.base(AIRTABLE_BASE_ID);
+    airtableBase = Airtable.base(airtableClientsTarget.baseId);
     console.log('✅ Airtable configurato correttamente');
   } catch (err) {
     console.warn('⚠️ Errore configurazione Airtable:', err.message);
@@ -572,7 +575,9 @@ async function upsertAirtableClient(data) {
   }
 
   if (!airtableBase) {
-    console.warn('Airtable non configurato, skip salvataggio cliente EMOTIVE');
+    console.warn(airtableClientsTarget
+      ? 'AIRTABLE_CLIENTS_NOT_CONFIGURED: cliente EMOTIVE non sincronizzato'
+      : 'AIRTABLE_CLIENTS_TARGET_UNRECOGNIZED: scrittura bloccata; verificare la destinazione dedicata');
     return null;
   }
 
@@ -586,7 +591,7 @@ async function upsertAirtableClient(data) {
       const existing = await runWithTimeout(
         'Ricerca cliente Airtable',
         () =>
-          airtableBase(AIRTABLE_CLIENTS_TABLE)
+          airtableBase(airtableClientsTarget.tableId)
             .select({
               maxRecords: 1,
               filterByFormula: `LOWER({Email})='${escapeAirtableFormulaValue(email.toLowerCase())}'`,
@@ -605,7 +610,7 @@ async function upsertAirtableClient(data) {
     if (existingRecord) {
       await runWithTimeout(
         'Aggiornamento cliente Airtable',
-        () => airtableBase(AIRTABLE_CLIENTS_TABLE).update([{ id: existingRecord.id, fields }]),
+        () => airtableBase(airtableClientsTarget.tableId).update([{ id: existingRecord.id, fields: encodeClientFields(fields) }]),
         AIRTABLE_REQUEST_TIMEOUT_MS
       );
       console.log(`Cliente aggiornato in Airtable Clienti: ${clientLabel} (${existingRecord.id})`);
@@ -614,7 +619,7 @@ async function upsertAirtableClient(data) {
 
     const created = await runWithTimeout(
       'Creazione cliente Airtable',
-      () => airtableBase(AIRTABLE_CLIENTS_TABLE).create([{ fields }]),
+      () => airtableBase(airtableClientsTarget.tableId).create([{ fields: encodeClientFields(fields) }]),
       AIRTABLE_REQUEST_TIMEOUT_MS
     );
     const recId = created?.[0]?.id || null;
