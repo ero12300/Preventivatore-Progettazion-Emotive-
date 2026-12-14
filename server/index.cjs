@@ -35,14 +35,11 @@ const PAYMENT_LINK_VALID_HOURS = 24;
 /** Acconto cliente: fisso protocollo (allineato al preventivatore). */
 const FIXED_CLIENT_DEPOSIT_PERCENT = 30;
 
-const { resolveClientsTarget, encodeClientFields } = require('./airtable-clients-target.cjs');
-
 // Configurazione Airtable
 const AIRTABLE_TOKEN = (process.env.AIRTABLE_TOKEN || '').trim();
 const AIRTABLE_BASE_ID = (process.env.AIRTABLE_BASE_ID || 'appUdRyFNW5MRb2Be').trim();
 const AIRTABLE_CLIENTS_TABLE = (process.env.AIRTABLE_CLIENTS_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Clienti').trim();
-const airtableClientsTarget = resolveClientsTarget(AIRTABLE_BASE_ID, AIRTABLE_CLIENTS_TABLE);
-const AIRTABLE_TABLE_NAME = airtableClientsTarget?.tableId;
+const AIRTABLE_TABLE_NAME = AIRTABLE_CLIENTS_TABLE;
 const FIREBASE_PROJECT_ID = (process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '').trim();
 const FIREBASE_CLIENT_EMAIL = (process.env.FIREBASE_CLIENT_EMAIL || '').trim();
 const FIREBASE_PRIVATE_KEY = (process.env.FIREBASE_PRIVATE_KEY || '').trim().replace(/\\n/g, '\n');
@@ -393,10 +390,10 @@ if (DRY_RUN_MODE) {
 }
 
 let airtableBase = null;
-if (AIRTABLE_TOKEN && airtableClientsTarget) {
+if (AIRTABLE_TOKEN && AIRTABLE_BASE_ID) {
   try {
     Airtable.configure({ apiKey: AIRTABLE_TOKEN });
-    airtableBase = Airtable.base(airtableClientsTarget.baseId);
+    airtableBase = Airtable.base(AIRTABLE_BASE_ID);
     console.log('✅ Airtable configurato correttamente');
   } catch (err) {
     console.warn('⚠️ Errore configurazione Airtable:', err.message);
@@ -490,6 +487,73 @@ async function saveToAirtable(data) {
   }
 }
 
+/**
+ * Adapter schemi Airtable per l'upsert clienti.
+ *
+ * La destinazione canonica NON è quella storica ("Nome cliente"): è la tabella
+ * indicata dalle ENV di produzione (LISTA CLIENTI ISCRITTI AL MODULO), i cui
+ * campi reali sono Name / Cognome / Telefono / Email / Richiesta.
+ * Usiamo gli ID dei campi, così un rename successivo non rompe la scrittura.
+ */
+const AIRTABLE_CLIENT_SCHEMAS = [
+  {
+    key: 'modulo_iscritti',
+    baseIds: ['app20MDmIqa5SoxRO'],
+    tableIds: ['tblGm3YGvNgZFnKfM'],
+    emailFieldName: 'Email',
+    fields: {
+      name: 'fld8bFitEnTbQO6OY',       // Name
+      surname: 'fldnlOD8kpHl0Re6y',    // Cognome
+      phone: 'fldXhmXHX2DD3HXbG',      // Telefono
+      email: 'fldawOi1MllFxB2jE',      // Email
+      notes: 'fldwaTk94NkH4zaZg',      // Richiesta
+    },
+  },
+  {
+    key: 'crm_universale',
+    baseIds: ['appqwF56qBgnfuuqi'],
+    tableIds: ['tblGhtx64v0VylMGB'],
+    emailFieldName: 'Email',
+    fields: {
+      name: 'fldFPaUudLCi3yq01',       // Cliente / Ragione sociale
+      referente: 'fldw6akU32jO1ds0Z',  // Referente
+      email: 'fldJb0Nt9aQxPzBoQ',      // Email
+      phone: 'fldbhcbNJJsv8GZFJ',      // Telefono
+      notes: 'fld4ouGQHiBClGi76',      // Note
+      brand: 'fldCtEp8lX7roM6dU',      // Brand
+      city: 'fld8VYVILry1Bkzvb',       // Città
+      status: 'fldc0Sxo7cdZh0s3o',     // Stato cliente
+    },
+  },
+  {
+    key: 'crm_emotive_legacy',
+    baseIds: ['appUdRyFNW5MRb2Be'],
+    tableIds: ['tbluCTTfPEiQfb92T'],
+    emailFieldName: 'Email',
+    fields: {
+      name: 'Nome cliente',
+      email: 'Email',
+      phone: 'Telefono',
+      notes: 'Note cliente',
+      origin: 'Origine lead',
+      status: 'Stato Cliente',
+      arrivedAt: 'Data arrivo form',
+    },
+  },
+];
+
+function resolveAirtableClientSchema() {
+  const base = String(AIRTABLE_BASE_ID || '').trim();
+  const table = String(AIRTABLE_CLIENTS_TABLE || AIRTABLE_TABLE_NAME || '').trim();
+  return (
+    AIRTABLE_CLIENT_SCHEMAS.find(
+      (s) => s.baseIds.includes(base) && s.tableIds.includes(table)
+    ) ||
+    AIRTABLE_CLIENT_SCHEMAS.find((s) => s.tableIds.includes(table)) ||
+    AIRTABLE_CLIENT_SCHEMAS[0]
+  );
+}
+
 function escapeAirtableFormulaValue(value) {
   return String(value || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 }
@@ -520,26 +584,34 @@ function buildAirtableClientNote(data, existingNote = '') {
   return existingNote ? `${existingNote}\n\n---\n${nextChunk}` : nextChunk;
 }
 
-function buildAirtableClientFields(data, existingFields = null) {
+function buildAirtableClientFields(data, existingFields = null, schema = resolveAirtableClientSchema()) {
   const firstName = String(data.firstName || '').trim();
   const lastName = String(data.lastName || '').trim();
   const fullName = String(data.clientName || `${firstName} ${lastName}`).trim() || String(data.email || '').trim();
   const email = String(data.email || '').trim().toLowerCase();
+  const f = schema.fields;
 
   const fields = {
-    'Nome cliente': fullName,
-    Email: email,
-    Telefono: String(data.phone || '').trim() || undefined,
-    Indirizzo: String(data.address || '').trim() || undefined,
-    'Note cliente': buildAirtableClientNote(data, existingFields?.['Note cliente']),
-    'Origine lead': existingFields?.['Origine lead'] || 'form_web',
+    [f.name]: firstName || fullName,
+    [f.email]: email,
   };
+  if (lastName && f.surname) fields[f.surname] = lastName;
+  if (f.referente) fields[f.referente] = fullName;
+  const phone = String(data.phone || '').trim();
+  if (phone && f.phone) fields[f.phone] = phone;
+  const note = buildAirtableClientNote(data, existingFields?.[f.notes]);
+  if (note && f.notes) fields[f.notes] = note;
 
-  if (!existingFields) {
-    fields['Stato Cliente'] = 'Da Sviluppare';
-    fields['Data arrivo form'] = new Date().toISOString();
-    fields['Trigger avvio workflow'] = false;
-    fields['Workflow avviato'] = false;
+  if (schema.key === 'crm_universale') {
+    if (f.brand) fields[f.brand] = ['Emotive'];
+    if (f.city && data.location) fields[f.city] = String(data.location).trim();
+    if (f.status && !existingFields) fields[f.status] = 'Lead';
+  }
+
+  if (schema.key === 'crm_emotive_legacy') {
+    if (f.origin) fields[f.origin] = existingFields?.[f.origin] || 'form_web';
+    if (!existingFields && f.status) fields[f.status] = 'Da Sviluppare';
+    if (!existingFields && f.arrivedAt) fields[f.arrivedAt] = new Date().toISOString();
   }
 
   return Object.fromEntries(
@@ -549,10 +621,12 @@ function buildAirtableClientFields(data, existingFields = null) {
 
 async function upsertAirtableClient(data) {
   if (DRY_RUN_MODE) {
+    const schema = resolveAirtableClientSchema();
     const email = String(data.email || '').trim().toLowerCase();
-    const existingIndex = dryRunState.airtable.findIndex(
-      (item) => String(item?.fields?.Email || '').trim().toLowerCase() === email
+    const matches = (email ? dryRunState.airtable : []).map((item, index) => [index, item]).filter(
+      ([, item]) => String(item?.fields?.[schema.fields.email] || '').trim().toLowerCase() === email
     );
+    const existingIndex = matches.length ? matches[0][0] : -1;
 
     if (existingIndex >= 0) {
       const existingFields = dryRunState.airtable[existingIndex].fields || {};
@@ -561,50 +635,64 @@ async function upsertAirtableClient(data) {
         updated_at: new Date().toISOString(),
         fields: {
           ...existingFields,
-          ...buildAirtableClientFields(data, existingFields),
+          ...buildAirtableClientFields(data, existingFields, schema),
         },
       };
-      return { id: dryRunState.airtable[existingIndex].id, created: false, updated: true };
+      return {
+        id: dryRunState.airtable[existingIndex].id,
+        created: false,
+        updated: true,
+        schema: schema.key,
+        duplicatesDetected: Math.max(0, matches.length - 1),
+      };
     }
 
     const recId = nextDryRunId('airtable');
     dryRunState.airtable.push({
       id: recId,
       created_at: new Date().toISOString(),
-      fields: buildAirtableClientFields(data),
+      fields: buildAirtableClientFields(data, null, schema),
     });
-    return { id: recId, created: true, updated: false };
+    return { id: recId, created: true, updated: false, schema: schema.key, duplicatesDetected: 0 };
   }
 
   if (!airtableBase) {
-    console.warn(airtableClientsTarget
-      ? 'AIRTABLE_CLIENTS_NOT_CONFIGURED: cliente EMOTIVE non sincronizzato'
-      : 'AIRTABLE_CLIENTS_TARGET_UNRECOGNIZED: scrittura bloccata; verificare la destinazione dedicata');
+    console.warn('Airtable non configurato, skip salvataggio cliente EMOTIVE');
     return null;
   }
 
-  const email = String(data.email || '').trim();
+  const schema = resolveAirtableClientSchema();
+  const email = String(data.email || '').trim().toLowerCase();
   const clientLabel =
     String(data.clientName || `${data.firstName || ''} ${data.lastName || ''}`).trim() || email;
 
+  if (!email) {
+    console.warn('Airtable Clienti: email mancante, upsert saltato (evita duplicati anonimi)');
+    return null;
+  }
+
   try {
-    let existingRecord = null;
-    if (email) {
-      const existing = await runWithTimeout(
-        'Ricerca cliente Airtable',
-        () =>
-          airtableBase(airtableClientsTarget.tableId)
-            .select({
-              maxRecords: 1,
-              filterByFormula: `LOWER({Email})='${escapeAirtableFormulaValue(email.toLowerCase())}'`,
-            })
-            .firstPage(),
-        AIRTABLE_REQUEST_TIMEOUT_MS
+    // Ricerca per Email: il campo si chiama "Email" in tutti gli schemi supportati.
+    const existing = await runWithTimeout(
+      'Ricerca cliente Airtable',
+      () =>
+        airtableBase(AIRTABLE_CLIENTS_TABLE)
+          .select({
+            maxRecords: 10,
+            filterByFormula: `LOWER({${schema.emailFieldName}})='${escapeAirtableFormulaValue(email)}'`,
+          })
+          .firstPage(),
+      AIRTABLE_REQUEST_TIMEOUT_MS
+    );
+    const records = Array.isArray(existing) ? existing : [];
+    const existingRecord = records[0] || null;
+    if (records.length > 1) {
+      console.warn(
+        `Airtable Clienti: ${records.length} record con email ${email}: uso ${records[0].id} senza crearne altri.`
       );
-      existingRecord = existing?.[0] || null;
     }
 
-    const fields = buildAirtableClientFields(data, existingRecord?.fields || null);
+    const fields = buildAirtableClientFields(data, existingRecord?.fields || null, schema);
     if (!Object.keys(fields).length) {
       return existingRecord ? { id: existingRecord.id, created: false, updated: false } : null;
     }
@@ -612,22 +700,28 @@ async function upsertAirtableClient(data) {
     if (existingRecord) {
       await runWithTimeout(
         'Aggiornamento cliente Airtable',
-        () => airtableBase(airtableClientsTarget.tableId).update([{ id: existingRecord.id, fields: encodeClientFields(fields) }]),
+        () => airtableBase(AIRTABLE_CLIENTS_TABLE).update([{ id: existingRecord.id, fields }]),
         AIRTABLE_REQUEST_TIMEOUT_MS
       );
-      console.log(`Cliente aggiornato in Airtable Clienti: ${clientLabel} (${existingRecord.id})`);
-      return { id: existingRecord.id, created: false, updated: true };
+      console.log(`Cliente aggiornato in Airtable ${schema.key}: ${clientLabel} (${existingRecord.id})`);
+      return {
+        id: existingRecord.id,
+        created: false,
+        updated: true,
+        schema: schema.key,
+        duplicatesDetected: Math.max(0, records.length - 1),
+      };
     }
 
     const created = await runWithTimeout(
       'Creazione cliente Airtable',
-      () => airtableBase(airtableClientsTarget.tableId).create([{ fields: encodeClientFields(fields) }]),
+      () => airtableBase(AIRTABLE_CLIENTS_TABLE).create([{ fields }]),
       AIRTABLE_REQUEST_TIMEOUT_MS
     );
     const recId = created?.[0]?.id || null;
     if (recId) {
-      console.log(`Cliente creato in Airtable Clienti: ${clientLabel} (${recId})`);
-      return { id: recId, created: true, updated: false };
+      console.log(`Cliente creato in Airtable ${schema.key}: ${clientLabel} (${recId})`);
+      return { id: recId, created: true, updated: false, schema: schema.key, duplicatesDetected: 0 };
     }
     return null;
   } catch (err) {
