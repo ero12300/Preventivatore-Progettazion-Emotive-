@@ -1,11 +1,8 @@
-import { cert, getApps, initializeApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
-
 function sendJson(res, status, payload) {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  // La vetrina pubblica legge Firebase: cache breve e nessuna chiamata Airtable per visita.
-  res.setHeader("Cache-Control", "public, max-age=60, s-maxage=300, stale-while-revalidate=86400");
+  // Refresh Airtable attachment URLs frequently; never cache errors or stale availability.
+  res.setHeader("Cache-Control", status === 200 ? "public, max-age=30, s-maxage=60, must-revalidate" : "no-store");
   res.end(JSON.stringify(payload));
 }
 
@@ -103,20 +100,53 @@ function mapRecord(record) {
   };
 }
 
-function firebaseAdmin() {
-  if (getApps().length) return getApps()[0];
-  const projectId = String(process.env.FIREBASE_PROJECT_ID || "").trim();
-  const clientEmail = String(process.env.FIREBASE_CLIENT_EMAIL || "").trim();
-  const privateKey = String(process.env.FIREBASE_PRIVATE_KEY || "")
-    .replace(/\\n/g, "\n")
-    .trim();
-  if (!projectId || !clientEmail || !privateKey) {
-    throw new Error("Firebase Admin non configurato: mancano FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL o FIREBASE_PRIVATE_KEY.");
+// Use the canonical FORMAT source, not the unrelated CRM base.
+const BASE_ID = "appdcjcuFRV9Bx41N";
+const TABLE_ID = "tblHKASIDUkJ69y9a";
+const PUBLIC_FIELDS = ["Nome Progetto", "Titolo Format", "Descrizione ", "Immagini", "Video", "Stato", "Tipologia", "Link Social Media"];
+const preferredOrder = ["terrarame", "aurum-gray", "noir-dore-sushi-atelier", "kodama-ramen", "silvestre", "concrete-club-barber-identity", "essenza-materica", "the-stage-gourmet", "al-zahra-luxury-bakery"];
+function slug(value) {
+  return String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+function order(project) {
+  const index = preferredOrder.indexOf(slug(project.name));
+  return index < 0 ? preferredOrder.length : index;
+}
+export async function fetchAvailableFormats({ fetcher = fetch, env = process.env } = {}) {
+  const dedicated = String(env.AIRTABLE_SHOWCASE_TOKEN || "").trim();
+  const tokens = dedicated ? [dedicated] : [...new Set([env.AIRTABLE_API_KEY, env.AIRTABLE_PAT, env.AIRTABLE_TOKEN].map(v => String(v || "").trim()).filter(Boolean))];
+  if (!tokens.length) throw new Error("SHOWCASE_TOKEN_MISSING");
+  let denied = true;
+  for (const token of tokens) {
+    const records = [];
+    let offset;
+    let pages = 0;
+    do {
+      if (++pages > 20) throw new Error("SHOWCASE_PAGE_LIMIT");
+      const params = new URLSearchParams({ filterByFormula: "{Stato}='Disponibile'", pageSize: "100" });
+      for (const field of PUBLIC_FIELDS) params.append("fields[]", field);
+      if (offset) params.set("offset", offset);
+      const response = await fetcher("https://api.airtable.com/v0/" + BASE_ID + "/" + TABLE_ID + "?" + params, {
+        headers: { Authorization: "Bearer " + token, Accept: "application/json" },
+        signal: AbortSignal.timeout(6000),
+        redirect: "error"
+      });
+      if ([401, 403, 404].includes(response.status) && pages === 1) break;
+      denied = false;
+      if (!response.ok) throw new Error("SHOWCASE_AIRTABLE_HTTP_" + response.status);
+      const payload = await response.json();
+      if (!Array.isArray(payload.records)) throw new Error("SHOWCASE_INVALID_RESPONSE");
+      records.push(...payload.records);
+      offset = payload.offset;
+      if (!offset) {
+        return records.filter(r => r?.fields?.Stato === "Disponibile" && String(r.fields["Nome Progetto"] || "").trim())
+          .map(mapRecord)
+          .sort((a,b) => order(a)-order(b) || a.name.localeCompare(b.name, "it"));
+      }
+    } while (offset);
   }
-  return initializeApp({
-    credential: cert({ projectId, clientEmail, privateKey }),
-    storageBucket: String(process.env.FIREBASE_STORAGE_BUCKET || "").trim() || undefined,
-  });
+  throw new Error(denied ? "SHOWCASE_AIRTABLE_ACCESS_DENIED" : "SHOWCASE_AIRTABLE_UNAVAILABLE");
 }
 
 export default async function handler(req, res) {
@@ -129,33 +159,15 @@ export default async function handler(req, res) {
     sendJson(res, 405, { ok: false, message: "Method not allowed" });
     return;
   }
-
   try {
-    const db = getFirestore(firebaseAdmin());
-    const snapshot = await db
-      .collection("emotive_showcase_projects")
-      .where("Stato", "==", "Disponibile")
-      .limit(40)
-      .get();
-
-    const projects = snapshot.docs
-      .map((doc) => ({ id: doc.id, ...doc.data() }))
-      .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
-      .map((record) => mapRecord({ id: record.id, fields: record }))
-      .filter((p) => p.name)
-      .filter((p) => String(p.status || "").trim().toLowerCase() === "disponibile");
-
+    const projects = await fetchAvailableFormats();
     sendJson(res, 200, {
-      ok: true,
-      count: projects.length,
-      projects,
-      fetchedAt: new Date().toISOString(),
-      source: { provider: "firebase", collection: "emotive_showcase_projects" },
+      ok: true, count: projects.length, projects, fetchedAt: new Date().toISOString(),
+      source: { provider: "airtable", table: "FORMAT", mode: "live" }
     });
   } catch (error) {
-    sendJson(res, 500, {
-      ok: false,
-      message: error instanceof Error ? error.message : "Errore showcase progetti",
-    });
+    const code = /^SHOWCASE_[A-Z0-9_]+$/.test(String(error?.message)) ? error.message : "SHOWCASE_UNAVAILABLE";
+    console.warn("Showcase Airtable:", code);
+    sendJson(res, 503, { ok: false, code, message: "Vetrina temporaneamente non disponibile. Riprova tra poco." });
   }
 }
