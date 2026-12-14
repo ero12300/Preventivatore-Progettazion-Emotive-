@@ -989,18 +989,28 @@ async function generateQuotePDF(data, options = {}) {
   const htmlWithPdfCSS = html.replace('</head>', `${pdfCSS}</head>`);
   
   const isVercelRuntime = Boolean(process.env.VERCEL);
-  const browser = isVercelRuntime
-    ? await puppeteerCore.launch({
-        args: chromium.args,
-        defaultViewport: chromium.defaultViewport,
-        executablePath: await chromium.executablePath(),
-        headless: true,
-      })
-    : await puppeteer.launch({
-        headless: true,
-        args: ['--no-sandbox', '--disable-setuid-sandbox'],
-      });
-  
+  let browser;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      browser = isVercelRuntime
+        ? await puppeteerCore.launch({
+            args: chromium.args,
+            defaultViewport: chromium.defaultViewport,
+            executablePath: await chromium.executablePath(),
+            headless: true,
+          })
+        : await puppeteer.launch({
+            headless: true,
+            args: ['--no-sandbox', '--disable-setuid-sandbox'],
+          });
+      break;
+    } catch (error) {
+      if (!/ETXTBSY/i.test(String(error?.code || '') + ' ' + String(error?.message || '')) || attempt === 2) throw error;
+      await new Promise(resolve => setTimeout(resolve, 200 * (attempt + 1)));
+    }
+  }
+
+  try {
   const page = await browser.newPage();
   await page.setContent(htmlWithPdfCSS, { waitUntil: 'networkidle0' });
   
@@ -1016,8 +1026,10 @@ async function generateQuotePDF(data, options = {}) {
     }
   });
   
-  await browser.close();
   return pdfBuffer;
+  } finally {
+    await browser.close().catch(() => {});
+  }
 }
 
 module.exports = {
