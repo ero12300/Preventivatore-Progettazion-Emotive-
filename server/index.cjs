@@ -10,6 +10,7 @@ const { getFirestore } = require('firebase-admin/firestore');
 const { sendGmailText, sendGmailHtml } = require('./gmail.cjs');
 const { generateQuoteHTML, generateQuotePDF } = require('./pdf-generator.cjs');
 const { generateFastConcept } = require('./concept-editorial.cjs');
+const { canFallbackAfterGmailError, requireMessageId, validateQuotePdf, quoteEmailSubject, dedicatedStripeUrl } = require('./quote-delivery-policy.cjs');
 
 // Carica variabili da .env.local (ignorato da git) e fallback .env
 dotenv.config({ path: path.join(__dirname, '..', '.env.local') });
@@ -836,9 +837,9 @@ async function sendTextEmail(payload) {
     return { id };
   }
   try {
-    return await runWithTimeout('Invio email testo Gmail', () => sendGmailText(payload), EMAIL_OPERATION_TIMEOUT_MS);
+    return requireMessageId(await runWithTimeout('Invio email testo Gmail', () => sendGmailText(payload), EMAIL_OPERATION_TIMEOUT_MS));
   } catch (gmailErr) {
-    if (!RESEND_API_KEY) throw gmailErr;
+    if (!RESEND_API_KEY || !canFallbackAfterGmailError(gmailErr)) throw gmailErr;
     return runWithTimeout(
       'Invio email testo Resend',
       () =>
@@ -875,9 +876,9 @@ async function sendHtmlEmail(payload) {
     return { id };
   }
   try {
-    return await runWithTimeout('Invio email HTML Gmail', () => sendGmailHtml(payload), EMAIL_OPERATION_TIMEOUT_MS);
+    return requireMessageId(await runWithTimeout('Invio email HTML Gmail', () => sendGmailHtml(payload), EMAIL_OPERATION_TIMEOUT_MS));
   } catch (gmailErr) {
-    if (!RESEND_API_KEY) throw gmailErr;
+    if (!RESEND_API_KEY || !canFallbackAfterGmailError(gmailErr)) throw gmailErr;
     return runWithTimeout(
       'Invio email HTML Resend',
       () =>
@@ -929,7 +930,7 @@ async function sendResendEmail(payload) {
   } catch {
     json = {};
   }
-  return { id: json.id || `resend_${Date.now()}` };
+  return requireMessageId(json);
 }
 
 function isAdminAuthorized(req) {
@@ -2577,7 +2578,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
     let crmBridgeResult = null;
     const quoteNumber = nextSequenceCode('quote') || `PREV-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`;
     const conceptVariant = pickConceptVariant(quoteNumber);
-    const subject = `[${quoteNumber}] Preventivo EMOTIVE - ${businessType || 'Nuovo Progetto'} - ${fullName}`;
+    const subject = quoteEmailSubject(quoteNumber, businessType, fullName);
     
     // Crea oggetto preventivo completo
     const preventivo = {
@@ -2683,7 +2684,8 @@ app.post('/api/gmail/send-quote', async (req, res) => {
             }),
           STRIPE_OPERATION_TIMEOUT_MS
         );
-        stripeUrl = paymentLink.url;
+        stripeUrl = DRY_RUN_MODE ? paymentLink.url : dedicatedStripeUrl(paymentLink.url);
+        if (!stripeUrl) throw new Error('STRIPE_QUOTE_URL_INVALID');
         console.log('✅ Link pagamento preventivo creato');
       } catch (stripeErr) {
         console.warn(
@@ -2958,7 +2960,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
     let deliveryStatus = 'sent';
 
     try {
-      if (!pdfBuffer || (!DRY_RUN_MODE && Buffer.from(pdfBuffer).subarray(0, 5).toString() !== '%PDF-')) {
+      if (!validateQuotePdf(pdfBuffer, DRY_RUN_MODE)) {
         throw new Error('PDF_ATTACHMENT_REQUIRED');
       }
       data = await sendHtmlEmail({
@@ -3031,13 +3033,15 @@ app.post('/api/gmail/send-quote', async (req, res) => {
       preventivoId: preventivo.id,
       quoteNumber,
       conceptVariant,
-      deliveryStatus,
+      deliveryStatus: completeDelivery ? 'sent' : 'manual_followup_required',
       attachmentIncluded: completeDelivery,
-      warnings: deliveryWarnings,
+      stripeUrl: completeDelivery ? dedicatedStripeUrl(stripeUrl) : '',
+      paymentLinkExpiresAt: completeDelivery && stripeUrl ? paymentLinkExpiresAt : null,
+      warnings: completeDelivery ? [] : ['Il preventivo è registrato. Contatta EMOTIVE per recuperare il documento.'],
     });
   } catch (err) {
     console.error('Errore invio email HTML + PDF:', err);
-    res.status(500).json({ ok: false, message: err?.message || 'Errore invio Gmail.' });
+    res.status(500).json({ ok: false, message: 'Non è stato possibile confermare l’invio. Contatta EMOTIVE prima di ripetere la richiesta.' });
   }
 });
 

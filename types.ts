@@ -43,6 +43,8 @@ export interface ProjectState {
   /** ISO timestamp quando email+PDF sono stati inviati al cliente */
   quotePdfSentAt?: string;
   quoteNumber?: string;
+  quoteStripeUrl?: string;
+  quoteStripeExpiresAt?: string;
   
   // Stato
   isPaid: boolean;
