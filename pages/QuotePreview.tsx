@@ -169,6 +169,7 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
       });
 
       const emailData = await readJsonOrThrow<{
+        quoteNumber?: string;
         deliveryStatus?: string;
         attachmentIncluded?: boolean;
         warnings?: string[];
@@ -181,6 +182,9 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
       setProjectState((prev) => ({
         ...prev,
         quotePdfSentAt: new Date().toISOString(),
+        quoteNumber: typeof emailData?.quoteNumber === 'string' && /^PREV-[0-9]{4}-[0-9]{6}$/.test(emailData.quoteNumber)
+          ? emailData.quoteNumber
+          : undefined,
       }));
       setEmailStatus('sent');
     } catch (e: any) {
@@ -282,7 +286,7 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
               </div>
               <div className="text-left sm:text-right">
                 <p className="text-[10px] md:text-[11px] font-black uppercase tracking-[0.16em] md:tracking-[0.5em] text-gray-300 mb-2">Ref. Proposta</p>
-                <p className="text-sm font-bold uppercase">#EM-{Math.floor(Math.random()*9000)+1000}</p>
+                <p className="text-sm font-bold uppercase">{projectState.quoteNumber || 'In preparazione'}</p>
                 <p className="text-[9px] text-gray-400 mt-2">{new Date().toLocaleDateString('it-IT')}</p>
               </div>
             </div>
