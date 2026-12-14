@@ -3,6 +3,9 @@ const express = require('express');
 const Stripe = require('stripe');
 const dotenv = require('dotenv');
 const Airtable = require('airtable');
+const { cert, getApps, initializeApp } = require('firebase-admin/app');
+const { getAuth } = require('firebase-admin/auth');
+const { getFirestore } = require('firebase-admin/firestore');
 const { sendGmailText, sendGmailHtml } = require('./gmail.cjs');
 const { generateQuoteHTML, generateQuotePDF } = require('./pdf-generator.cjs');
 
@@ -11,10 +14,10 @@ dotenv.config({ path: path.join(__dirname, '..', '.env.local') });
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
 
 const STRIPE_SECRET_KEY = (process.env.STRIPE_SECRET_KEY || '').trim();
-const stripe =
-  STRIPE_SECRET_KEY && /^sk_(test|live)_/.test(STRIPE_SECRET_KEY)
-    ? new Stripe(STRIPE_SECRET_KEY)
-    : null;
+let stripe = null;
+if (typeof STRIPE_SECRET_KEY === 'string' && /^sk_(test|live)_/.test(STRIPE_SECRET_KEY)) {
+  stripe = new Stripe(STRIPE_SECRET_KEY);
+}
 if (!stripe) {
   const got = typeof STRIPE_SECRET_KEY === 'string' && STRIPE_SECRET_KEY.length > 0 ? 'presente-ma-non-valida' : 'assente';
   console.warn(
@@ -32,11 +35,13 @@ const FIXED_CLIENT_DEPOSIT_PERCENT = 30;
 
 // Configurazione Airtable
 const AIRTABLE_TOKEN = (process.env.AIRTABLE_TOKEN || '').trim();
-const AIRTABLE_BASE_ID = (process.env.AIRTABLE_BASE_ID || 'app20MDmIqa5SoxRO').trim();
-const AIRTABLE_TABLE_NAME = (process.env.AIRTABLE_TABLE_NAME || 'tblGm3YGvNgZFnKfM').trim();
-const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/$/, '');
-const SUPABASE_SERVICE_ROLE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-const SUPABASE_TABLE = (process.env.SUPABASE_TABLE || 'preventivi_progettazione_emotive').trim();
+const AIRTABLE_BASE_ID = (process.env.AIRTABLE_BASE_ID || 'appUdRyFNW5MRb2Be').trim();
+const AIRTABLE_CLIENTS_TABLE = (process.env.AIRTABLE_CLIENTS_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Clienti').trim();
+const AIRTABLE_TABLE_NAME = AIRTABLE_CLIENTS_TABLE;
+const FIREBASE_PROJECT_ID = (process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '').trim();
+const FIREBASE_CLIENT_EMAIL = (process.env.FIREBASE_CLIENT_EMAIL || '').trim();
+const FIREBASE_PRIVATE_KEY = (process.env.FIREBASE_PRIVATE_KEY || '').trim().replace(/\\n/g, '\n');
+const FIREBASE_QUOTES_COLLECTION = (process.env.FIREBASE_QUOTES_COLLECTION || process.env.FIREBASE_QUOTES_COLLECTION || 'preventivi_progettazione_emotive').trim();
 const MINIMAX_API_KEY = (process.env.MINIMAX_API_KEY || '').trim();
 const MINIMAX_API_URL = (process.env.MINIMAX_API_URL || 'https://api.minimax.chat/v1/text/chatcompletion_v2').trim();
 const MINIMAX_MODEL = (process.env.MINIMAX_MODEL || 'MiniMax-Text-01').trim();
@@ -45,7 +50,10 @@ const GEMINI_MODEL = (process.env.GEMINI_MODEL || 'gemini-2.0-flash').trim();
 const HUGGINGFACE_API_TOKEN = (process.env.HUGGINGFACE_API_TOKEN || process.env.HF_API_TOKEN || '').trim();
 const HUGGINGFACE_MODEL = (process.env.HUGGINGFACE_MODEL || 'meta-llama/Llama-3.1-8B-Instruct').trim();
 const HUGGINGFACE_API_URL = (process.env.HUGGINGFACE_API_URL || 'https://router.huggingface.co/v1/chat/completions').trim();
-const AI_PROVIDER_MODE = (process.env.AI_PROVIDER_MODE || 'huggingface_only').trim().toLowerCase();
+const AI_PROVIDER_MODE = normalizeAiProviderMode(process.env.AI_PROVIDER_MODE || 'fallback_only');
+const AI_REQUEST_TIMEOUT_MS = Math.max(Number(process.env.AI_REQUEST_TIMEOUT_MS || 8000), 1500);
+const FIREBASE_REQUEST_TIMEOUT_MS = Math.max(Number(process.env.FIREBASE_REQUEST_TIMEOUT_MS || process.env.FIREBASE_REQUEST_TIMEOUT_MS || 5000), 2000);
+const AIRTABLE_REQUEST_TIMEOUT_MS = Math.max(Number(process.env.AIRTABLE_REQUEST_TIMEOUT_MS || 8000), 2000);
 const PRICING_RULES_TABLE = (process.env.PRICING_RULES_TABLE || 'pricing_rules_emotive').trim();
 const DISCOUNT_CODES_TABLE = (process.env.DISCOUNT_CODES_TABLE || 'pricing_discount_codes').trim();
 const REFERRAL_RULES_TABLE = (process.env.REFERRAL_RULES_TABLE || 'pricing_referral_rules').trim();
@@ -62,6 +70,322 @@ const ADMIN_PRICING_SECRET = (process.env.ADMIN_PRICING_SECRET || '').trim();
 const LEAD_NOTIFICATION_EMAIL = String(process.env.LEAD_NOTIFICATION_EMAIL || 'amm.emotivegroup@gmail.com')
   .trim()
   .replace(/\r?\n/g, '');
+const RESEND_API_KEY = String(process.env.RESEND_API_KEY || '').trim();
+const RESEND_FROM = String(process.env.RESEND_FROM || process.env.GMAIL_FROM || 'noreply@emotive.local').trim();
+const DRY_RUN_MODE = process.env.EMOTIVE_DRY_RUN === 'true';
+const PDF_GENERATION_TIMEOUT_MS = Math.max(Number(process.env.PDF_GENERATION_TIMEOUT_MS || 25000), 5000);
+const EMAIL_OPERATION_TIMEOUT_MS = Math.max(Number(process.env.EMAIL_OPERATION_TIMEOUT_MS || 15000), 4000);
+const STRIPE_OPERATION_TIMEOUT_MS = Math.max(Number(process.env.STRIPE_OPERATION_TIMEOUT_MS || 10000), 3000);
+const SOFT_FAIL_QUOTE_DELIVERY = String(process.env.SOFT_FAIL_QUOTE_DELIVERY || 'true').trim().toLowerCase() !== 'false';
+
+function normalizeAiProviderMode(value) {
+  const normalized = String(value || '').trim().toLowerCase();
+  if (['fallback_only', 'fallback', 'no_ai', 'static_only'].includes(normalized)) {
+    return 'fallback_only';
+  }
+  if (normalized === 'huggingface_only') {
+    return 'huggingface_only';
+  }
+  if (['auto', 'chain', 'balanced', 'multi'].includes(normalized)) {
+    return 'auto';
+  }
+  return 'fallback_only';
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = AI_REQUEST_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error(`Timeout provider AI dopo ${timeoutMs}ms`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+function buildTimeoutError(label, timeoutMs) {
+  const err = new Error(`${label} in timeout dopo ${timeoutMs}ms`);
+  err.code = 'ETIMEDOUT';
+  return err;
+}
+
+async function runWithTimeout(label, promiseFactory, timeoutMs) {
+  let timeoutId = null;
+  try {
+    return await Promise.race([
+      Promise.resolve().then(() => promiseFactory()),
+      new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(buildTimeoutError(label, timeoutMs)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
+
+function cloneValue(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function createDryRunPricingRules() {
+  return [
+    { id: 'dry-rule-1', name: 'Listino Standard 2026', min_mq: 0, max_mq: 69, base_price_ex_vat: 749, priority: 10, is_active: true, valid_from: null, valid_to: null },
+    { id: 'dry-rule-2', name: 'Listino Standard 2026', min_mq: 70, max_mq: 99, base_price_ex_vat: 849, priority: 20, is_active: true, valid_from: null, valid_to: null },
+    { id: 'dry-rule-3', name: 'Listino Standard 2026', min_mq: 100, max_mq: 149, base_price_ex_vat: 1050, priority: 30, is_active: true, valid_from: null, valid_to: null },
+    { id: 'dry-rule-4', name: 'Listino Standard 2026', min_mq: 150, max_mq: 199, base_price_ex_vat: 1250, priority: 40, is_active: true, valid_from: null, valid_to: null },
+    { id: 'dry-rule-5', name: 'Listino Standard 2026', min_mq: 200, max_mq: 249, base_price_ex_vat: 1450, priority: 50, is_active: true, valid_from: null, valid_to: null },
+    { id: 'dry-rule-6', name: 'Listino Standard 2026', min_mq: 250, max_mq: 299, base_price_ex_vat: 1650, priority: 60, is_active: true, valid_from: null, valid_to: null },
+    { id: 'dry-rule-7', name: 'Listino Standard 2026', min_mq: 300, max_mq: 500, base_price_ex_vat: 1850, priority: 70, is_active: true, valid_from: null, valid_to: null },
+  ];
+}
+
+function createDryRunState() {
+  const now = new Date().toISOString();
+  return {
+    counters: {},
+    airtable: [],
+    emails: [],
+    stripe: {
+      paymentLinks: [],
+      sessions: [],
+    },
+    tables: {
+      [FIREBASE_QUOTES_COLLECTION]: [],
+      [PRICING_RULES_TABLE]: createDryRunPricingRules(),
+      [DISCOUNT_CODES_TABLE]: [],
+      [REFERRAL_RULES_TABLE]: [],
+      [PARTNERS_TABLE]: [],
+      [PARTNER_REFERRALS_TABLE]: [],
+      [PARTNER_COMMISSIONS_TABLE]: [],
+      [CRM_CLIENTS_TABLE]: [],
+      [CRM_PRACTICES_TABLE]: [],
+      [CRM_PROJECT_DESIGNERS_TABLE]: [
+        {
+          id: 'designer-eros',
+          full_name: 'Eros Boncordo',
+          email: CRM_DEFAULT_DESIGNER_EMAIL || 'boncordoarredi89@gmail.com',
+          is_active: true,
+          created_at: now,
+          updated_at: now,
+        },
+      ],
+    },
+  };
+}
+
+const dryRunState = DRY_RUN_MODE
+  ? (global.__EMOTIVE_DRY_RUN_STATE = global.__EMOTIVE_DRY_RUN_STATE || createDryRunState())
+  : null;
+
+function resetDryRunState() {
+  if (!DRY_RUN_MODE) return null;
+  const next = createDryRunState();
+  for (const key of Object.keys(dryRunState)) {
+    delete dryRunState[key];
+  }
+  Object.assign(dryRunState, next);
+  return dryRunState;
+}
+
+function nextDryRunId(prefix) {
+  if (!DRY_RUN_MODE) return `${prefix}_${Date.now()}`;
+  dryRunState.counters[prefix] = (dryRunState.counters[prefix] || 0) + 1;
+  return `${prefix}_${String(dryRunState.counters[prefix]).padStart(4, '0')}`;
+}
+
+function getDryRunTable(table) {
+  if (!dryRunState.tables[table]) {
+    dryRunState.tables[table] = [];
+  }
+  return dryRunState.tables[table];
+}
+
+function decodeFilterValue(raw) {
+  return decodeURIComponent(String(raw || '')).replace(/^"|"$/g, '');
+}
+
+function compareDryRunValue(actual, operator, rawExpected) {
+  const expected = decodeFilterValue(rawExpected);
+  if (operator === 'eq') {
+    if (expected === 'true' || expected === 'false') {
+      return Boolean(actual) === (expected === 'true');
+    }
+    if (actual == null) return expected === '';
+    return String(actual).toLowerCase() === expected.toLowerCase();
+  }
+  if (operator === 'lte' || operator === 'gte') {
+    const actualNumber = Number(actual);
+    const expectedNumber = Number(expected);
+    if (Number.isFinite(actualNumber) && Number.isFinite(expectedNumber)) {
+      return operator === 'lte' ? actualNumber <= expectedNumber : actualNumber >= expectedNumber;
+    }
+    const actualDate = new Date(actual).getTime();
+    const expectedDate = new Date(expected).getTime();
+    if (!Number.isNaN(actualDate) && !Number.isNaN(expectedDate)) {
+      return operator === 'lte' ? actualDate <= expectedDate : actualDate >= expectedDate;
+    }
+    return false;
+  }
+  if (operator === 'is') {
+    if (expected === 'null') return actual == null;
+    return String(actual) === expected;
+  }
+  return true;
+}
+
+function applyDryRunQuery(rows, queryString) {
+  const params = String(queryString || '').split('&').filter(Boolean);
+  let result = Array.isArray(rows) ? rows.map((row) => ({ ...row })) : [];
+  let orderValue = '';
+  let limitValue = null;
+
+  for (const param of params) {
+    const [rawKey, rawExpression = ''] = param.split('=');
+    if (!rawKey || rawKey === 'select') continue;
+    if (rawKey === 'order') {
+      orderValue = rawExpression;
+      continue;
+    }
+    if (rawKey === 'limit') {
+      limitValue = Number(rawExpression);
+      continue;
+    }
+    const operatorIndex = rawExpression.indexOf('.');
+    if (operatorIndex === -1) continue;
+    const operator = rawExpression.slice(0, operatorIndex);
+    const rawExpected = rawExpression.slice(operatorIndex + 1);
+    result = result.filter((row) => compareDryRunValue(row[rawKey], operator, rawExpected));
+  }
+
+  if (orderValue) {
+    const clauses = orderValue.split(',').map((item) => item.trim()).filter(Boolean);
+    result.sort((a, b) => {
+      for (const clause of clauses) {
+        const [field, direction = 'asc'] = clause.split('.');
+        const av = a[field];
+        const bv = b[field];
+        if (av === bv) continue;
+        if (av == null) return direction === 'desc' ? 1 : -1;
+        if (bv == null) return direction === 'desc' ? -1 : 1;
+        if (av > bv) return direction === 'desc' ? -1 : 1;
+        if (av < bv) return direction === 'desc' ? 1 : -1;
+      }
+      return 0;
+    });
+  }
+
+  if (Number.isFinite(limitValue) && limitValue >= 0) {
+    result = result.slice(0, limitValue);
+  }
+
+  return result;
+}
+
+function dryRunUpsert(table, payload, onConflict) {
+  const list = getDryRunTable(table);
+  const item = cloneValue(payload);
+  const conflictField = onConflict || 'id';
+  const existingIndex = list.findIndex((row) => {
+    if (!conflictField) return false;
+    return row[conflictField] != null && item[conflictField] != null && String(row[conflictField]) === String(item[conflictField]);
+  });
+  const now = new Date().toISOString();
+
+  if (existingIndex >= 0) {
+    const merged = {
+      ...list[existingIndex],
+      ...item,
+      updated_at: item.updated_at || now,
+    };
+    list[existingIndex] = merged;
+    return [cloneValue(merged)];
+  }
+
+  const created = {
+    id: item.id || nextDryRunId(table),
+    created_at: item.created_at || now,
+    updated_at: item.updated_at || now,
+    ...item,
+  };
+  list.push(created);
+  return [cloneValue(created)];
+}
+
+function dryRunInsert(table, payload) {
+  return dryRunUpsert(table, payload, null);
+}
+
+function createStripeClient() {
+  if (DRY_RUN_MODE) {
+    return {
+      paymentLinks: {
+        async create(payload) {
+          const paymentLinkId = nextDryRunId('plink');
+          const sessionId = `cs_test_${nextDryRunId('session')}`;
+          const amountTotal = Number(payload?.line_items?.[0]?.price_data?.unit_amount || 0);
+          const customerEmail =
+            payload?.metadata?.email ||
+            payload?.metadata?.clientEmail ||
+            payload?.metadata?.client_name ||
+            null;
+          const url = `https://mock.stripe.local/pay/${paymentLinkId}?session_id=${encodeURIComponent(sessionId)}`;
+          dryRunState.stripe.paymentLinks.push({
+            id: paymentLinkId,
+            url,
+            session_id: sessionId,
+            payload: cloneValue(payload),
+          });
+          dryRunState.stripe.sessions.push({
+            id: sessionId,
+            status: 'complete',
+            payment_status: 'paid',
+            amount_total: amountTotal,
+            currency: 'eur',
+            customer_details: {
+              email: customerEmail,
+            },
+            customer_email: customerEmail,
+          });
+          return { id: paymentLinkId, url };
+        },
+      },
+      checkout: {
+        sessions: {
+          async retrieve(sessionId) {
+            const session = dryRunState.stripe.sessions.find((item) => item.id === sessionId);
+            if (!session) {
+              throw new Error(`Mock Stripe session non trovata: ${sessionId}`);
+            }
+            return cloneValue(session);
+          },
+        },
+      },
+    };
+  }
+
+  if (STRIPE_SECRET_KEY && /^sk_(test|live)_/.test(STRIPE_SECRET_KEY)) {
+    return new Stripe(STRIPE_SECRET_KEY);
+  }
+
+  return null;
+}
+
+stripe = createStripeClient();
+if (DRY_RUN_MODE) {
+  console.log('ℹ️ EMOTIVE dry run mode attivo: Gmail, Airtable, Stripe e Firebase sono simulati.');
+} else if (!stripe) {
+  const got = typeof STRIPE_SECRET_KEY === 'string' && STRIPE_SECRET_KEY.length > 0 ? 'presente-ma-non-valida' : 'assente';
+  console.warn(
+    `Stripe non configurato: STRIPE_SECRET_KEY ${got}. Deve iniziare con sk_test_... o sk_live_.... Il server resta avviabile, ma il checkout non funzionerà.`
+  );
+}
 
 let airtableBase = null;
 if (AIRTABLE_TOKEN && AIRTABLE_BASE_ID) {
@@ -78,6 +402,16 @@ if (AIRTABLE_TOKEN && AIRTABLE_BASE_ID) {
 
 // Funzione per salvare cliente in Airtable
 async function saveToAirtable(data) {
+  if (DRY_RUN_MODE) {
+    const recId = nextDryRunId('airtable');
+    dryRunState.airtable.push({
+      id: recId,
+      created_at: new Date().toISOString(),
+      fields: cloneValue(data),
+    });
+    return recId;
+  }
+
   if (!airtableBase) {
     console.warn('⚠️ Airtable non configurato, skip salvataggio');
     return null;
@@ -130,7 +464,11 @@ async function saveToAirtable(data) {
       );
       if (Object.keys(cleaned).length === 0) continue;
       try {
-        const record = await airtableBase(AIRTABLE_TABLE_NAME).create([{ fields: cleaned }]);
+        const record = await runWithTimeout(
+          'Salvataggio Airtable lead',
+          () => airtableBase(AIRTABLE_TABLE_NAME).create([{ fields: cleaned }]),
+          AIRTABLE_REQUEST_TIMEOUT_MS
+        );
         const recId = record?.[0]?.id || null;
         if (recId) {
           console.log(`✅ Cliente salvato in Airtable: ${fullName || email} (ID: ${recId})`);
@@ -147,6 +485,150 @@ async function saveToAirtable(data) {
   }
 }
 
+function escapeAirtableFormulaValue(value) {
+  return String(value || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+function buildAirtableClientNote(data, existingNote = '') {
+  const nextChunk = [
+    `Lead: ${data.leadNumber || 'n/d'}`,
+    data.quoteNumber ? `Preventivo: ${data.quoteNumber}` : '',
+    data.businessType ? `Tipologia: ${data.businessType}` : '',
+    data.location ? `Localita: ${data.location}` : '',
+    data.squareMeters ? `Mq: ${data.squareMeters}` : '',
+    Number.isFinite(Number(data.totalPrice)) && Number(data.totalPrice) > 0
+      ? `Totale progetto ex IVA: EUR ${Number(data.totalPrice).toFixed(2)}`
+      : '',
+    data.companyName ? `Ragione sociale: ${data.companyName}` : '',
+    data.vatNumber ? `P. IVA: ${data.vatNumber}` : '',
+    data.address ? `Indirizzo: ${data.address}` : '',
+    data.projectDescription ? `Brief: ${String(data.projectDescription).trim()}` : '',
+    `Aggiornato da preventivatore online: ${new Date().toISOString()}`,
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  if (!nextChunk) return existingNote || '';
+  if (data.quoteNumber && String(existingNote || '').includes(data.quoteNumber)) {
+    return existingNote || nextChunk;
+  }
+  return existingNote ? `${existingNote}\n\n---\n${nextChunk}` : nextChunk;
+}
+
+function buildAirtableClientFields(data, existingFields = null) {
+  const firstName = String(data.firstName || '').trim();
+  const lastName = String(data.lastName || '').trim();
+  const fullName = String(data.clientName || `${firstName} ${lastName}`).trim() || String(data.email || '').trim();
+  const email = String(data.email || '').trim().toLowerCase();
+
+  const fields = {
+    'Nome cliente': fullName,
+    Email: email,
+    Telefono: String(data.phone || '').trim() || undefined,
+    Indirizzo: String(data.address || '').trim() || undefined,
+    'Note cliente': buildAirtableClientNote(data, existingFields?.['Note cliente']),
+    'Origine lead': existingFields?.['Origine lead'] || 'form_web',
+  };
+
+  if (!existingFields) {
+    fields['Stato Cliente'] = 'Da Sviluppare';
+    fields['Data arrivo form'] = new Date().toISOString();
+    fields['Trigger avvio workflow'] = false;
+    fields['Workflow avviato'] = false;
+  }
+
+  return Object.fromEntries(
+    Object.entries(fields).filter(([, value]) => value !== undefined && value !== null && String(value).trim() !== '')
+  );
+}
+
+async function upsertAirtableClient(data) {
+  if (DRY_RUN_MODE) {
+    const email = String(data.email || '').trim().toLowerCase();
+    const existingIndex = dryRunState.airtable.findIndex(
+      (item) => String(item?.fields?.Email || '').trim().toLowerCase() === email
+    );
+
+    if (existingIndex >= 0) {
+      const existingFields = dryRunState.airtable[existingIndex].fields || {};
+      dryRunState.airtable[existingIndex] = {
+        ...dryRunState.airtable[existingIndex],
+        updated_at: new Date().toISOString(),
+        fields: {
+          ...existingFields,
+          ...buildAirtableClientFields(data, existingFields),
+        },
+      };
+      return { id: dryRunState.airtable[existingIndex].id, created: false, updated: true };
+    }
+
+    const recId = nextDryRunId('airtable');
+    dryRunState.airtable.push({
+      id: recId,
+      created_at: new Date().toISOString(),
+      fields: buildAirtableClientFields(data),
+    });
+    return { id: recId, created: true, updated: false };
+  }
+
+  if (!airtableBase) {
+    console.warn('Airtable non configurato, skip salvataggio cliente EMOTIVE');
+    return null;
+  }
+
+  const email = String(data.email || '').trim();
+  const clientLabel =
+    String(data.clientName || `${data.firstName || ''} ${data.lastName || ''}`).trim() || email;
+
+  try {
+    let existingRecord = null;
+    if (email) {
+      const existing = await runWithTimeout(
+        'Ricerca cliente Airtable',
+        () =>
+          airtableBase(AIRTABLE_CLIENTS_TABLE)
+            .select({
+              maxRecords: 1,
+              filterByFormula: `LOWER({Email})='${escapeAirtableFormulaValue(email.toLowerCase())}'`,
+            })
+            .firstPage(),
+        AIRTABLE_REQUEST_TIMEOUT_MS
+      );
+      existingRecord = existing?.[0] || null;
+    }
+
+    const fields = buildAirtableClientFields(data, existingRecord?.fields || null);
+    if (!Object.keys(fields).length) {
+      return existingRecord ? { id: existingRecord.id, created: false, updated: false } : null;
+    }
+
+    if (existingRecord) {
+      await runWithTimeout(
+        'Aggiornamento cliente Airtable',
+        () => airtableBase(AIRTABLE_CLIENTS_TABLE).update([{ id: existingRecord.id, fields }]),
+        AIRTABLE_REQUEST_TIMEOUT_MS
+      );
+      console.log(`Cliente aggiornato in Airtable Clienti: ${clientLabel} (${existingRecord.id})`);
+      return { id: existingRecord.id, created: false, updated: true };
+    }
+
+    const created = await runWithTimeout(
+      'Creazione cliente Airtable',
+      () => airtableBase(AIRTABLE_CLIENTS_TABLE).create([{ fields }]),
+      AIRTABLE_REQUEST_TIMEOUT_MS
+    );
+    const recId = created?.[0]?.id || null;
+    if (recId) {
+      console.log(`Cliente creato in Airtable Clienti: ${clientLabel} (${recId})`);
+      return { id: recId, created: true, updated: false };
+    }
+    return null;
+  } catch (err) {
+    console.error('Errore sync Airtable Clienti:', err?.message || err);
+    return null;
+  }
+}
+
 function nextSequenceCode(type) {
   const year = String(new Date().getFullYear());
   const prefix = type === 'quote' ? 'PREV' : 'LEAD';
@@ -154,74 +636,199 @@ function nextSequenceCode(type) {
 }
 
 function isSupabaseConfigured() {
-  return Boolean(SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY);
+  return DRY_RUN_MODE || Boolean(FIREBASE_PROJECT_ID);
 }
 
-async function supabaseSelect(table, queryString) {
-  const url = `${SUPABASE_URL}/rest/v1/${table}?${queryString}`;
-  const response = await fetch(url, {
-    headers: {
-      apikey: SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-      'Content-Type': 'application/json',
-    },
-  });
-  const text = await response.text();
-  if (!response.ok) {
-    throw new Error(`Supabase select ${table} fallito (${response.status}): ${text.slice(0, 280)}`);
+function getFirebaseAdminApp() {
+  const existing = getApps()[0];
+  if (existing) return existing;
+  if (!FIREBASE_PROJECT_ID) {
+    throw new Error('Firebase non configurato: imposta FIREBASE_PROJECT_ID.');
+  }
+  if (FIREBASE_CLIENT_EMAIL && FIREBASE_PRIVATE_KEY) {
+    return initializeApp({
+      credential: cert({
+        projectId: FIREBASE_PROJECT_ID,
+        clientEmail: FIREBASE_CLIENT_EMAIL,
+        privateKey: FIREBASE_PRIVATE_KEY,
+      }),
+    });
+  }
+  return initializeApp({ projectId: FIREBASE_PROJECT_ID });
+}
+
+function getFirebaseDb() {
+  return getFirestore(getFirebaseAdminApp());
+}
+
+async function runFirebaseWithTimeout(label, promiseFactory) {
+  return runWithTimeout(label, promiseFactory, FIREBASE_REQUEST_TIMEOUT_MS);
+}
+
+async function firebaseCollectionRows(table) {
+  const snapshot = await runFirebaseWithTimeout(`Lettura Firebase ${table}`, () => getFirebaseDb().collection(table).get());
+  return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+}
+
+async function firebaseSelect(table, queryString) {
+  if (DRY_RUN_MODE) {
+    return cloneValue(applyDryRunQuery(getDryRunTable(table), queryString));
+  }
+
+  return cloneValue(applyDryRunQuery(await firebaseCollectionRows(table), queryString));
+}
+
+async function firebaseUpsert(table, payload, onConflict) {
+  if (DRY_RUN_MODE) {
+    return dryRunUpsert(table, payload, onConflict);
+  }
+
+  const db = getFirebaseDb();
+  const now = new Date().toISOString();
+  const item = cloneValue(payload);
+  let docId = item.id || '';
+  if (!docId && onConflict && item[onConflict] != null) {
+    const existing = await firebaseSelect(table, `${encodeURIComponent(onConflict)}=eq.${encodeURIComponent(item[onConflict])}&limit=1`);
+    docId = existing?.[0]?.id || '';
+  }
+  docId = docId || `${table}_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+  const existingDoc = await runFirebaseWithTimeout(`Lookup Firebase ${table}`, () => db.collection(table).doc(docId).get());
+  const row = {
+    ...(existingDoc.exists ? existingDoc.data() : {}),
+    ...item,
+    id: docId,
+    created_at: item.created_at || existingDoc.data()?.created_at || now,
+    updated_at: item.updated_at || now,
+  };
+  await runFirebaseWithTimeout(`Upsert Firebase ${table}`, () => db.collection(table).doc(docId).set(row, { merge: true }));
+  return [cloneValue(row)];
+}
+
+async function firebaseInsert(table, payload) {
+  if (DRY_RUN_MODE) {
+    return dryRunInsert(table, payload);
+  }
+
+  return firebaseUpsert(table, { ...payload, id: payload.id || undefined }, null);
+}
+
+async function getSupabaseUserFromAccessToken(accessToken) {
+  const token = String(accessToken || '').trim();
+  if (!token) {
+    throw new Error('Access token mancante.');
+  }
+  const decoded = await runFirebaseWithTimeout('Verifica token Firebase', () => getAuth(getFirebaseAdminApp()).verifyIdToken(token));
+  return { id: decoded.uid, email: decoded.email || '' };
+}
+
+async function sendTextEmail(payload) {
+  if (DRY_RUN_MODE) {
+    const id = nextDryRunId('email');
+    dryRunState.emails.push({
+      id,
+      kind: 'text',
+      to: payload.to,
+      subject: payload.subject,
+      text: payload.text,
+      created_at: new Date().toISOString(),
+    });
+    return { id };
   }
   try {
-    return JSON.parse(text);
-  } catch {
-    return [];
+    return await runWithTimeout('Invio email testo Gmail', () => sendGmailText(payload), EMAIL_OPERATION_TIMEOUT_MS);
+  } catch (gmailErr) {
+    if (!RESEND_API_KEY) throw gmailErr;
+    return runWithTimeout(
+      'Invio email testo Resend',
+      () =>
+        sendResendEmail({
+          to: payload.to,
+          subject: payload.subject,
+          text: payload.text,
+        }),
+      EMAIL_OPERATION_TIMEOUT_MS
+    );
   }
 }
 
-async function supabaseUpsert(table, payload, onConflict) {
-  const conflict = onConflict ? `?on_conflict=${encodeURIComponent(onConflict)}` : '';
-  const url = `${SUPABASE_URL}/rest/v1/${table}${conflict}`;
-  const response = await fetch(url, {
+async function sendHtmlEmail(payload) {
+  if (DRY_RUN_MODE) {
+    const id = nextDryRunId('email');
+    dryRunState.emails.push({
+      id,
+      kind: 'html',
+      to: payload.to,
+      subject: payload.subject,
+      html: payload.html,
+      attachments: Array.isArray(payload.attachments)
+        ? payload.attachments.map((attachment) => ({
+            filename: attachment.filename,
+            mimeType: attachment.mimeType,
+            size: Buffer.isBuffer(attachment.content)
+              ? attachment.content.length
+              : Buffer.byteLength(String(attachment.content || '')),
+          }))
+        : [],
+      created_at: new Date().toISOString(),
+    });
+    return { id };
+  }
+  try {
+    return await runWithTimeout('Invio email HTML Gmail', () => sendGmailHtml(payload), EMAIL_OPERATION_TIMEOUT_MS);
+  } catch (gmailErr) {
+    if (!RESEND_API_KEY) throw gmailErr;
+    return runWithTimeout(
+      'Invio email HTML Resend',
+      () =>
+        sendResendEmail({
+          to: payload.to,
+          subject: payload.subject,
+          html: payload.html,
+          attachments: payload.attachments,
+        }),
+      EMAIL_OPERATION_TIMEOUT_MS
+    );
+  }
+}
+
+async function sendResendEmail(payload) {
+  if (!RESEND_API_KEY) {
+    throw new Error('RESEND_API_KEY mancante.');
+  }
+  const body = {
+    from: RESEND_FROM,
+    to: [payload.to],
+    subject: payload.subject,
+    html: payload.html || undefined,
+    text: payload.text || undefined,
+    attachments: Array.isArray(payload.attachments)
+      ? payload.attachments.map((att) => ({
+          filename: att.filename,
+          content: Buffer.isBuffer(att.content)
+            ? att.content.toString('base64')
+            : Buffer.from(att.content || '').toString('base64'),
+        }))
+      : undefined,
+  };
+  const response = await fetchWithTimeout('https://api.resend.com/emails', {
     method: 'POST',
     headers: {
-      apikey: SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+      Authorization: `Bearer ${RESEND_API_KEY}`,
       'Content-Type': 'application/json',
-      Prefer: 'resolution=merge-duplicates,return=representation',
     },
-    body: JSON.stringify(payload),
-  });
+    body: JSON.stringify(body),
+  }, EMAIL_OPERATION_TIMEOUT_MS);
   const text = await response.text();
   if (!response.ok) {
-    throw new Error(`Supabase upsert ${table} fallito (${response.status}): ${text.slice(0, 280)}`);
+    throw new Error(`Resend errore ${response.status}: ${text.slice(0, 220)}`);
   }
+  let json = {};
   try {
-    return JSON.parse(text);
+    json = JSON.parse(text);
   } catch {
-    return [];
+    json = {};
   }
-}
-
-async function supabaseInsert(table, payload) {
-  const url = `${SUPABASE_URL}/rest/v1/${table}`;
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      apikey: SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-      'Content-Type': 'application/json',
-      Prefer: 'return=representation',
-    },
-    body: JSON.stringify(payload),
-  });
-  const text = await response.text();
-  if (!response.ok) {
-    throw new Error(`Supabase insert ${table} fallito (${response.status}): ${text.slice(0, 280)}`);
-  }
-  try {
-    return JSON.parse(text);
-  } catch {
-    return [];
-  }
+  return { id: json.id || `resend_${Date.now()}` };
 }
 
 function isAdminAuthorized(req) {
@@ -257,21 +864,44 @@ function calculateVat(priceExVat) {
   };
 }
 
+const DEFAULT_PRICING_RULES = [
+  { id: 'default-0-69', name: '0-69 mq', min_mq: 0, max_mq: 69, base_price_ex_vat: 749, priority: 10, is_active: true },
+  { id: 'default-70-99', name: '70-99 mq', min_mq: 70, max_mq: 99, base_price_ex_vat: 849, priority: 20, is_active: true },
+  { id: 'default-100-149', name: '100-149 mq', min_mq: 100, max_mq: 149, base_price_ex_vat: 1050, priority: 30, is_active: true },
+  { id: 'default-150-199', name: '150-199 mq', min_mq: 150, max_mq: 199, base_price_ex_vat: 1250, priority: 40, is_active: true },
+  { id: 'default-200-249', name: '200-249 mq', min_mq: 200, max_mq: 249, base_price_ex_vat: 1450, priority: 50, is_active: true },
+  { id: 'default-250-299', name: '250-299 mq', min_mq: 250, max_mq: 299, base_price_ex_vat: 1650, priority: 60, is_active: true },
+  { id: 'default-300-500', name: '300-500 mq', min_mq: 300, max_mq: 500, base_price_ex_vat: 1850, priority: 70, is_active: true },
+];
+
+function getDefaultPricingRuleForMq(squareMeters) {
+  return DEFAULT_PRICING_RULES
+    .filter((rule) => squareMeters >= rule.min_mq && squareMeters <= rule.max_mq && rule.is_active)
+    .sort((a, b) => Number(a.priority || 100) - Number(b.priority || 100) || a.min_mq - b.min_mq)[0] || null;
+}
+
 function asBoolean(value) {
   return value === true || value === 'true' || value === 1 || value === '1';
 }
 
 async function getPricingRuleForMq(squareMeters) {
-  const rows = await supabaseSelect(
-    PRICING_RULES_TABLE,
-    `select=id,name,min_mq,max_mq,base_price_ex_vat,priority,is_active,valid_from,valid_to&is_active=eq.true&min_mq=lte.${squareMeters}&max_mq=gte.${squareMeters}&order=priority.asc,min_mq.asc&limit=1`
-  );
-  return Array.isArray(rows) ? rows[0] || null : null;
+  try {
+    if (isSupabaseConfigured()) {
+      const rows = await firebaseSelect(
+        PRICING_RULES_TABLE,
+        `select=id,name,min_mq,max_mq,base_price_ex_vat,priority,is_active,valid_from,valid_to&is_active=eq.true&min_mq=lte.${squareMeters}&max_mq=gte.${squareMeters}&order=priority.asc,min_mq.asc&limit=1`
+      );
+      if (Array.isArray(rows) && rows[0]) return rows[0];
+    }
+  } catch (err) {
+    console.warn('⚠️ Pricing Firebase non disponibile, uso listino default:', err?.message || err);
+  }
+  return getDefaultPricingRuleForMq(squareMeters);
 }
 
 async function getDiscountByCode(code) {
   if (!code) return null;
-  const rows = await supabaseSelect(
+  const rows = await firebaseSelect(
     DISCOUNT_CODES_TABLE,
     `select=code,type,value,is_active,valid_from,valid_to,max_uses,used_count&code=eq.${encodeURIComponent(code)}&is_active=eq.true&limit=1`
   );
@@ -280,7 +910,7 @@ async function getDiscountByCode(code) {
 
 async function getReferralByCode(code) {
   if (!code) return null;
-  const rows = await supabaseSelect(
+  const rows = await firebaseSelect(
     REFERRAL_RULES_TABLE,
     `select=referral_code,reward_type,reward_value,is_active,valid_from,valid_to&referral_code=eq.${encodeURIComponent(code)}&is_active=eq.true&limit=1`
   );
@@ -307,10 +937,6 @@ function isRuleDateValid(rule) {
 }
 
 async function calculateDynamicPricing({ squareMeters, discountCode, referralCode, manualOverridePrice, isAdminOverride }) {
-  if (!isSupabaseConfigured()) {
-    throw new Error('Supabase non configurato per pricing dinamico.');
-  }
-
   const parsedMq = parseSquareMeters(squareMeters);
   if (!parsedMq) {
     throw new Error('Metri quadri non validi.');
@@ -383,7 +1009,7 @@ async function getPartnerByCode(referralCode) {
   if (!referralCode) return null;
   const normalized = String(referralCode).trim().toUpperCase();
   if (!normalized) return null;
-  const rows = await supabaseSelect(
+  const rows = await firebaseSelect(
     PARTNERS_TABLE,
     `select=id,code,display_name,email,commission_percent,is_active&code=eq.${encodeURIComponent(normalized)}&is_active=eq.true&limit=1`
   );
@@ -398,7 +1024,7 @@ async function createPartnerReferralAndCommission({
   totalPriceExVat,
   metadata,
 }) {
-  if (!isSupabaseConfigured()) return { ok: false, skipped: true, reason: 'Supabase non configurato' };
+  if (!isSupabaseConfigured()) return { ok: false, skipped: true, reason: 'Firebase non configurato' };
   if (!referralCode) return { ok: false, skipped: true, reason: 'Nessun referralCode' };
 
   const partner = await getPartnerByCode(referralCode);
@@ -411,14 +1037,14 @@ async function createPartnerReferralAndCommission({
   let referral = null;
   let referralCreated = false;
   if (preventivoAppId) {
-    const existingReferrals = await supabaseSelect(
+    const existingReferrals = await firebaseSelect(
       PARTNER_REFERRALS_TABLE,
       `select=id,partner_id,referral_code,preventivo_app_id,status&preventivo_app_id=eq.${encodeURIComponent(preventivoAppId)}&limit=1`
     );
     referral = Array.isArray(existingReferrals) ? existingReferrals[0] || null : null;
   }
   if (!referral) {
-    const referralRows = await supabaseInsert(PARTNER_REFERRALS_TABLE, {
+    const referralRows = await firebaseInsert(PARTNER_REFERRALS_TABLE, {
       partner_id: partner.id,
       referral_code: String(referralCode).trim().toUpperCase(),
       lead_email: leadEmail || null,
@@ -444,14 +1070,14 @@ async function createPartnerReferralAndCommission({
   let commission = null;
   let commissionCreated = false;
   if (referral?.id) {
-    const existingCommissions = await supabaseSelect(
+    const existingCommissions = await firebaseSelect(
       PARTNER_COMMISSIONS_TABLE,
       `select=id,referral_id,amount_eur,status&referral_id=eq.${encodeURIComponent(referral.id)}&limit=1`
     );
     commission = Array.isArray(existingCommissions) ? existingCommissions[0] || null : null;
   }
   if (!commission) {
-    const commissionRows = await supabaseInsert(PARTNER_COMMISSIONS_TABLE, {
+    const commissionRows = await firebaseInsert(PARTNER_COMMISSIONS_TABLE, {
       partner_id: partner.id,
       referral_id: referral?.id || null,
       amount_eur: amountEur,
@@ -489,7 +1115,7 @@ function parseBusinessCategories(businessType) {
 async function findCrmDesignerIdByEmail(email) {
   const normalized = String(email || '').trim().toLowerCase();
   if (!normalized) return null;
-  const rows = await supabaseSelect(
+  const rows = await firebaseSelect(
     CRM_PROJECT_DESIGNERS_TABLE,
     `select=id,email,is_active&email=eq.${encodeURIComponent(normalized)}&is_active=eq.true&limit=1`
   );
@@ -499,6 +1125,7 @@ async function findCrmDesignerIdByEmail(email) {
 
 async function ensureCrmClientAndPracticeFromLead({
   leadNumber,
+  referenceCode,
   fullName,
   email,
   phone,
@@ -509,9 +1136,11 @@ async function ensureCrmClientAndPracticeFromLead({
   squareMeters,
   totalPrice,
   depositTotal,
+  createPractice = true,
+  source = 'preventivatore_lead_save',
 }) {
   if (!isSupabaseConfigured()) {
-    return { ok: false, skipped: true, reason: 'supabase_not_configured' };
+    return { ok: false, skipped: true, reason: 'firebase_not_configured' };
   }
 
   const normalizedEmail = String(email || '').trim().toLowerCase();
@@ -529,10 +1158,21 @@ async function ensureCrmClientAndPracticeFromLead({
     business_type: String(businessType || '').trim() || null,
   };
 
-  const clientRows = await supabaseUpsert(CRM_CLIENTS_TABLE, clientPayload, 'email');
+  const clientRows = await firebaseUpsert(CRM_CLIENTS_TABLE, clientPayload, 'email');
   const clientId = Array.isArray(clientRows) ? clientRows[0]?.id : null;
   if (!clientId) {
     throw new Error('Impossibile ottenere client_id CRM dopo upsert.');
+  }
+
+  if (!createPractice) {
+    return {
+      ok: true,
+      clientId,
+      practiceId: null,
+      referenceCode: null,
+      assignedDesignerId: null,
+      stage: 'client_only',
+    };
   }
 
   let assignedDesignerId = await findCrmDesignerIdByEmail(normalizedEmail);
@@ -540,7 +1180,10 @@ async function ensureCrmClientAndPracticeFromLead({
     assignedDesignerId = await findCrmDesignerIdByEmail(CRM_DEFAULT_DESIGNER_EMAIL);
   }
 
-  const safeLeadNumber = String(leadNumber || '').trim() || `LEAD-${Date.now().toString().slice(-8)}`;
+  const safeReferenceCode =
+    String(referenceCode || '').trim() ||
+    String(leadNumber || '').trim() ||
+    `LEAD-${Date.now().toString().slice(-8)}`;
   const numericTotal = Number(totalPrice || 0);
   const numericDeposit = Number(depositTotal || 0);
   const numericBalance = Math.max(0, numericTotal - numericDeposit);
@@ -548,7 +1191,7 @@ async function ensureCrmClientAndPracticeFromLead({
   const nextFollowupAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
 
   const practicePayload = {
-    reference_code: safeLeadNumber,
+    reference_code: safeReferenceCode,
     client_id: clientId,
     status: 'preventivo_inviato',
     scheduler_provider: process.env.CRM_SCHEDULER_PROVIDER === 'calcom' ? 'calcom' : 'calendly',
@@ -559,13 +1202,19 @@ async function ensureCrmClientAndPracticeFromLead({
     assigned_designer_id: assignedDesignerId || null,
     next_followup_at: nextFollowupAt,
     metadata: {
-      source: 'preventivatore_lead_save',
+      source,
       auto_bridge: true,
       bridge_created_at: new Date().toISOString(),
+      lead_number: String(leadNumber || '').trim() || null,
+      website_showcase_included_in_phase_b: true,
+      website_showcase_requested: true,
+      website_showcase_price: 0,
+      website_showcase_status: 'pending_phase_b',
+      website_showcase_url: null,
     },
   };
 
-  const practiceRows = await supabaseUpsert(CRM_PRACTICES_TABLE, practicePayload, 'reference_code');
+  const practiceRows = await firebaseUpsert(CRM_PRACTICES_TABLE, practicePayload, 'reference_code');
   const practiceId = Array.isArray(practiceRows) ? practiceRows[0]?.id : null;
   if (!practiceId) {
     throw new Error('Impossibile ottenere practice_id CRM dopo upsert.');
@@ -575,17 +1224,17 @@ async function ensureCrmClientAndPracticeFromLead({
     ok: true,
     clientId,
     practiceId,
-    referenceCode: safeLeadNumber,
+    referenceCode: safeReferenceCode,
     assignedDesignerId: assignedDesignerId || null,
+    stage: 'client_and_practice',
   };
 }
 
-async function upsertSupabaseRecord(record) {
+async function upsertFirebaseRecord(record) {
   if (!isSupabaseConfigured()) {
-    return { ok: false, skipped: true, reason: 'Supabase non configurato' };
+    return { ok: false, skipped: true, reason: 'Firebase non configurato' };
   }
 
-  const url = `${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?on_conflict=app_id`;
   const payload = {
     app_id: record.app_id || '',
     event_type: record.event_type || '',
@@ -624,22 +1273,7 @@ async function upsertSupabaseRecord(record) {
     updated_at: new Date().toISOString(),
   };
 
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      apikey: SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-      'Content-Type': 'application/json',
-      Prefer: 'resolution=merge-duplicates,return=minimal',
-    },
-    body: JSON.stringify(payload),
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    throw new Error(`Supabase upsert fallito (${response.status}): ${text.slice(0, 300)}`);
-  }
-
+  await firebaseUpsert(FIREBASE_QUOTES_COLLECTION, payload, 'app_id');
   return { ok: true };
 }
 
@@ -736,15 +1370,19 @@ function sanitizeConceptReport(text, clientName, businessType) {
     .trim();
 }
 
+function buildFallbackConceptResult(input, source = 'fallback-only') {
+  return {
+    text: buildPersonalizedFallbackConceptReport(input),
+    source,
+  };
+}
+
 async function generateMiniMaxConceptReport(input) {
   if (!MINIMAX_API_KEY) {
-    return {
-      text: buildPersonalizedFallbackConceptReport(input),
-      source: 'fallback-no-key',
-    };
+    return buildFallbackConceptResult(input, 'fallback-no-minimax-key');
   }
 
-  const response = await fetch(MINIMAX_API_URL, {
+  const response = await fetchWithTimeout(MINIMAX_API_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -800,7 +1438,7 @@ async function generateGeminiConceptReport(input) {
   const endpoint =
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`;
 
-  const response = await fetch(endpoint, {
+  const response = await fetchWithTimeout(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -853,7 +1491,7 @@ async function generateHuggingFaceConceptReport(input) {
   let lastError = null;
 
   for (const model of modelsToTry) {
-    const response = await fetch(HUGGINGFACE_API_URL, {
+    const response = await fetchWithTimeout(HUGGINGFACE_API_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -905,8 +1543,216 @@ async function generateHuggingFaceConceptReport(input) {
   throw lastError || new Error('HuggingFace non disponibile');
 }
 
+async function generateConceptReport(input) {
+  if (DRY_RUN_MODE || AI_PROVIDER_MODE === 'fallback_only') {
+    return buildFallbackConceptResult(input, DRY_RUN_MODE ? 'fallback-dry-run' : 'fallback-only');
+  }
+
+  if (AI_PROVIDER_MODE === 'huggingface_only') {
+    try {
+      return await generateHuggingFaceConceptReport(input);
+    } catch (huggingFaceErr) {
+      console.warn('⚠️ HuggingFace non disponibile, uso fallback immediato:', huggingFaceErr?.message || huggingFaceErr);
+      return buildFallbackConceptResult(input, 'fallback-after-huggingface-error');
+    }
+  }
+
+  try {
+    return await generateMiniMaxConceptReport(input);
+  } catch (minimaxErr) {
+    console.warn('⚠️ MiniMax non disponibile, provo Gemini:', minimaxErr?.message || minimaxErr);
+  }
+
+  try {
+    return await generateGeminiConceptReport(input);
+  } catch (geminiErr) {
+    console.warn('⚠️ Gemini non disponibile, provo HuggingFace:', geminiErr?.message || geminiErr);
+  }
+
+  try {
+    return await generateHuggingFaceConceptReport(input);
+  } catch (huggingFaceErr) {
+    console.warn('⚠️ HuggingFace non disponibile, uso fallback immediato:', huggingFaceErr?.message || huggingFaceErr);
+    return buildFallbackConceptResult(input, 'fallback-after-provider-chain');
+  }
+}
+
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
+});
+
+app.get('/api/projects/showcase', async (_req, res) => {
+  try {
+    if (DRY_RUN_MODE) {
+      // Vetrina simulata: in produzione il routing Vercel serve api/projects/showcase.mjs
+      // (Firebase, 9 progetti reali). Qui serve solo a rendere il collaudo locale veritiero.
+      const projects = Array.from({ length: 9 }, (_, i) => ({
+        id: `dry-showcase-${i + 1}`,
+        name: `Progetto Demo ${i + 1}`,
+        subtitle: 'Format & Concept',
+        description: 'Progetto dimostrativo generato in modalità dry-run per il collaudo della vetrina.',
+        imageUrl: null,
+        status: 'Disponibile',
+        typology: ['Ristorante'],
+        socialUrl: null,
+      }));
+      return res.json({ ok: true, count: projects.length, projects, source: { provider: 'dry_run' } });
+    }
+    const token = String(process.env.AIRTABLE_API_KEY || process.env.AIRTABLE_PAT || '').trim();
+    const baseId = String(process.env.AIRTABLE_SHOWCASE_BASE_ID || process.env.AIRTABLE_BASE_ID || 'appdcjcuFRV9Bx41N').trim();
+    const tableId = String(process.env.AIRTABLE_SHOWCASE_TABLE_ID || 'tblHKASIDUkJ69y9a').trim();
+    const viewId = String(process.env.AIRTABLE_SHOWCASE_VIEW_ID || 'viwN7Qe0qG6ekRsnF').trim();
+    if (!token) {
+      return res.status(503).json({ ok: false, message: 'AIRTABLE_API_KEY mancante.' });
+    }
+    const params = new URLSearchParams({ view: viewId, maxRecords: '18' });
+    const response = await fetch(
+      `https://api.airtable.com/v0/${baseId}/${encodeURIComponent(tableId)}?${params.toString()}`,
+      { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } }
+    );
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      return res.status(response.status).json({
+        ok: false,
+        message: data?.error?.message || `Airtable error ${response.status}`,
+      });
+    }
+    const projects = (Array.isArray(data.records) ? data.records : []).map((record) => {
+      const fields = record.fields || {};
+      const images = Array.isArray(fields.Immagini) ? fields.Immagini : [];
+      const first = images[0] || null;
+      const imageUrl =
+        first?.thumbnails?.large?.url ||
+        first?.thumbnails?.full?.url ||
+        first?.url ||
+        null;
+      const description = String(fields['Descrizione '] || fields.Descrizione || '')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/\n+/g, ' ')
+        .trim()
+        .slice(0, 420);
+      return {
+        id: record.id,
+        name: String(fields['Nome Progetto'] || 'Progetto Emotive'),
+        subtitle: String(fields['Titolo Format'] || ''),
+        description,
+        imageUrl,
+        status: fields.Stato ? String(fields.Stato) : null,
+        typology: Array.isArray(fields.Tipologia) ? fields.Tipologia : [],
+        socialUrl: fields['Link Social Media'] ? String(fields['Link Social Media']) : null,
+      };
+    });
+    return res.json({ ok: true, count: projects.length, projects });
+  } catch (error) {
+    return res.status(500).json({
+      ok: false,
+      message: error instanceof Error ? error.message : 'Errore showcase progetti',
+    });
+  }
+});
+
+app.get('/api/auth/session-role', async (req, res) => {
+  try {
+    const authHeader = String(req.headers.authorization || '');
+    const accessToken = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!accessToken) {
+      return res.status(401).json({ ok: false, message: 'Access token mancante.' });
+    }
+
+    const user = await getSupabaseUserFromAccessToken(accessToken);
+    if (!user?.id) {
+      return res.status(401).json({ ok: false, message: 'Utente non autenticato.' });
+    }
+
+    const rows = await firebaseSelect(
+      'user_profiles',
+      `select=user_id,role,partner_id,full_name&user_id=eq.${encodeURIComponent(user.id)}&limit=1`
+    );
+    const profile = Array.isArray(rows) ? rows[0] || null : null;
+
+    return res.json({
+      ok: true,
+      user: {
+        id: user.id,
+        email: String(user.email || '').trim(),
+      },
+      profile: profile
+        ? {
+            user_id: profile.user_id,
+            role: profile.role,
+            partner_id: profile.partner_id || null,
+            full_name: profile.full_name || '',
+          }
+        : null,
+    });
+  } catch (err) {
+    return res.status(500).json({
+      ok: false,
+      message: err?.message || 'Errore risoluzione ruolo sessione.',
+    });
+  }
+});
+
+app.get('/api/partner/dashboard', async (req, res) => {
+  try {
+    const authHeader = String(req.headers.authorization || '');
+    const accessToken = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!accessToken) {
+      return res.status(401).json({ ok: false, message: 'Access token mancante.' });
+    }
+
+    const user = await getSupabaseUserFromAccessToken(accessToken);
+    if (!user?.id) {
+      return res.status(401).json({ ok: false, message: 'Utente non autenticato.' });
+    }
+
+    const rows = await firebaseSelect(
+      'user_profiles',
+      `select=user_id,role,partner_id,full_name&user_id=eq.${encodeURIComponent(user.id)}&limit=1`
+    );
+    const profile = Array.isArray(rows) ? rows[0] || null : null;
+    if (!profile || profile.role !== 'partner' || !profile.partner_id) {
+      return res.status(403).json({ ok: false, message: 'Profilo partner non configurato.' });
+    }
+
+    const commissions = await firebaseSelect(
+      PARTNER_COMMISSIONS_TABLE,
+      `select=id,partner_id,amount_eur,status,created_at,payout_reference,notes,partners:partner_id(code,display_name,email,commission_percent)&partner_id=eq.${encodeURIComponent(profile.partner_id)}&order=created_at.desc&limit=50`
+    );
+
+    return res.json({
+      ok: true,
+      partnerId: profile.partner_id,
+      commissions: Array.isArray(commissions) ? commissions : [],
+    });
+  } catch (err) {
+    return res.status(500).json({
+      ok: false,
+      message: err?.message || 'Errore caricamento dashboard partner.',
+    });
+  }
+});
+
+app.post('/api/debug/dry-run/reset', (_req, res) => {
+  if (!DRY_RUN_MODE) {
+    return res.status(404).json({ ok: false, message: 'Dry run non attivo.' });
+  }
+  resetDryRunState();
+  return res.json({ ok: true });
+});
+
+app.get('/api/debug/dry-run-state', (_req, res) => {
+  if (!DRY_RUN_MODE) {
+    return res.status(404).json({ ok: false, message: 'Dry run non attivo.' });
+  }
+  return res.json({
+    ok: true,
+    dryRun: true,
+    airtable: cloneValue(dryRunState.airtable),
+    emails: cloneValue(dryRunState.emails),
+    stripe: cloneValue(dryRunState.stripe),
+    tables: cloneValue(dryRunState.tables),
+  });
 });
 
 app.post('/api/pricing/calculate', async (req, res) => {
@@ -937,14 +1783,19 @@ app.post('/api/pricing/calculate', async (req, res) => {
 
 app.get('/api/pricing/rules', async (_req, res) => {
   try {
-    if (!isSupabaseConfigured()) {
-      return res.status(400).json({ ok: false, message: 'Supabase non configurato.' });
+    let rows = [];
+    if (isSupabaseConfigured()) {
+      try {
+        rows = await firebaseSelect(
+          PRICING_RULES_TABLE,
+          'select=id,name,min_mq,max_mq,base_price_ex_vat,priority,is_active,valid_from,valid_to&is_active=eq.true&order=min_mq.asc'
+        );
+      } catch (err) {
+        console.warn('⚠️ Lettura fasce Firebase fallita, uso listino default:', err?.message || err);
+      }
     }
-    const rows = await supabaseSelect(
-      PRICING_RULES_TABLE,
-      'select=id,name,min_mq,max_mq,base_price_ex_vat,priority,is_active,valid_from,valid_to&is_active=eq.true&order=min_mq.asc'
-    );
-    return res.json({ ok: true, rules: Array.isArray(rows) ? rows : [] });
+    const rules = Array.isArray(rows) && rows.length ? rows : DEFAULT_PRICING_RULES;
+    return res.json({ ok: true, rules, fallback: !(Array.isArray(rows) && rows.length) });
   } catch (err) {
     return res.status(500).json({ ok: false, message: err?.message || 'Errore lettura fasce prezzo.' });
   }
@@ -955,7 +1806,7 @@ app.get('/api/admin/pricing/rules', async (req, res) => {
     if (!isAdminAuthorized(req)) {
       return res.status(401).json({ ok: false, message: 'Non autorizzato.' });
     }
-    const rows = await supabaseSelect(
+    const rows = await firebaseSelect(
       PRICING_RULES_TABLE,
       'select=id,name,min_mq,max_mq,base_price_ex_vat,priority,is_active,valid_from,valid_to,updated_at&order=min_mq.asc'
     );
@@ -990,7 +1841,7 @@ app.post('/api/admin/pricing/rules/upsert', async (req, res) => {
       valid_to: body.valid_to || null,
       updated_at: new Date().toISOString(),
     };
-    const rows = await supabaseUpsert(PRICING_RULES_TABLE, payload, 'id');
+    const rows = await firebaseUpsert(PRICING_RULES_TABLE, payload, 'id');
     return res.json({ ok: true, rule: Array.isArray(rows) ? rows[0] || payload : payload });
   } catch (err) {
     return res.status(500).json({ ok: false, message: err?.message || 'Errore salvataggio fascia.' });
@@ -1022,7 +1873,7 @@ app.post('/api/admin/discount-codes/upsert', async (req, res) => {
       notes_internal: body.notes_internal || null,
       updated_at: new Date().toISOString(),
     };
-    const rows = await supabaseUpsert(DISCOUNT_CODES_TABLE, payload, 'code');
+    const rows = await firebaseUpsert(DISCOUNT_CODES_TABLE, payload, 'code');
     return res.json({ ok: true, discount: Array.isArray(rows) ? rows[0] || payload : payload });
   } catch (err) {
     return res.status(500).json({ ok: false, message: err?.message || 'Errore salvataggio codice sconto.' });
@@ -1068,7 +1919,7 @@ app.post('/api/admin/referral-rules/upsert', async (req, res) => {
       notes_internal: body.notes_internal || null,
       updated_at: new Date().toISOString(),
     };
-    const rows = await supabaseUpsert(REFERRAL_RULES_TABLE, payload, 'referral_code');
+    const rows = await firebaseUpsert(REFERRAL_RULES_TABLE, payload, 'referral_code');
     return res.json({ ok: true, referral: Array.isArray(rows) ? rows[0] || payload : payload });
   } catch (err) {
     return res.status(500).json({ ok: false, message: err?.message || 'Errore salvataggio referral.' });
@@ -1080,7 +1931,7 @@ app.get('/api/admin/partners', async (req, res) => {
     if (!isAdminAuthorized(req)) {
       return res.status(401).json({ ok: false, message: 'Non autorizzato.' });
     }
-    const rows = await supabaseSelect(
+    const rows = await firebaseSelect(
       PARTNERS_TABLE,
       'select=id,code,display_name,email,commission_percent,is_active,updated_at&order=updated_at.desc'
     );
@@ -1108,22 +1959,6 @@ app.post('/api/admin/partners/upsert', async (req, res) => {
       return res.status(400).json({ ok: false, message: 'Email partner obbligatoria e valida quando il partner è attivo.' });
     }
 
-    const payoutMethod = normalizePayoutMethod(body.payout_method);
-    const payoutEmail = String(body.payout_email || '').trim();
-    const bankAccountHolder = String(body.bank_account_holder || '').trim();
-    const bankIban = String(body.bank_iban || '').trim().toUpperCase();
-    const stripeAccountId = String(body.stripe_account_id || '').trim();
-    if (payoutMethod === 'bank_transfer') {
-      if (!bankAccountHolder || !bankIban) {
-        return res.status(400).json({ ok: false, message: 'Per bonifico servono intestatario e IBAN partner.' });
-      }
-    }
-    if (payoutMethod === 'stripe_connect') {
-      if (!isValidEmail(payoutEmail || email)) {
-        return res.status(400).json({ ok: false, message: 'Per payout Stripe Connect serve una email valida.' });
-      }
-    }
-
     const payload = {
       id: body.id || undefined,
       code,
@@ -1131,59 +1966,83 @@ app.post('/api/admin/partners/upsert', async (req, res) => {
       email: email || null,
       commission_percent: Number(commissionPercent.toFixed(2)),
       is_active: isActive,
-      payout_method: payoutMethod || null,
-      payout_email: payoutEmail || null,
-      bank_account_holder: bankAccountHolder || null,
-      bank_iban: bankIban || null,
-      stripe_account_id: stripeAccountId || null,
       updated_at: new Date().toISOString(),
     };
-    const rows = await supabaseUpsert(PARTNERS_TABLE, payload, 'id');
+    const rows = await firebaseUpsert(PARTNERS_TABLE, payload, 'id');
     return res.json({ ok: true, partner: Array.isArray(rows) ? rows[0] || payload : payload });
   } catch (err) {
     return res.status(500).json({ ok: false, message: err?.message || 'Errore salvataggio partner.' });
   }
 });
 
+app.get('/api/admin/partner-referrals', async (req, res) => {
+  try {
+    if (!isAdminAuthorized(req)) {
+      return res.status(401).json({ ok: false, message: 'Non autorizzato.' });
+    }
+    const rows = await firebaseSelect(
+      PARTNER_REFERRALS_TABLE,
+      'select=id,partner_id,referral_code,lead_email,quote_number,status,created_at,partners:partner_id(code,display_name,email)&order=created_at.desc&limit=100'
+    );
+    return res.json({ ok: true, referrals: Array.isArray(rows) ? rows : [] });
+  } catch (err) {
+    return res.status(500).json({ ok: false, message: err?.message || 'Errore caricamento referral partner.' });
+  }
+});
+
+app.get('/api/admin/partner-commissions', async (req, res) => {
+  try {
+    if (!isAdminAuthorized(req)) {
+      return res.status(401).json({ ok: false, message: 'Non autorizzato.' });
+    }
+    const rows = await firebaseSelect(
+      PARTNER_COMMISSIONS_TABLE,
+      'select=id,partner_id,referral_id,amount_eur,currency,status,payout_reference,notes,created_at,partners:partner_id(code,display_name,email),partner_referrals:referral_id(referral_code,lead_email,quote_number)&order=created_at.desc&limit=100'
+    );
+    return res.json({ ok: true, commissions: Array.isArray(rows) ? rows : [] });
+  } catch (err) {
+    return res.status(500).json({ ok: false, message: err?.message || 'Errore caricamento commissioni partner.' });
+  }
+});
+
 async function getPartnerById(partnerId) {
   if (!partnerId) return null;
-  const rows = await supabaseSelect(
+  const rows = await firebaseSelect(
     PARTNERS_TABLE,
-    `select=id,code,display_name,email,commission_percent,is_active,payout_method,payout_email,bank_account_holder,bank_iban,stripe_account_id&id=eq.${encodeURIComponent(partnerId)}&limit=1`
+    `select=id,code,display_name,email,commission_percent,is_active&id=eq.${encodeURIComponent(partnerId)}&limit=1`
   );
   return Array.isArray(rows) ? rows[0] || null : null;
 }
 
 async function getCommissionById(commissionId) {
   if (!commissionId) return null;
-  const rows = await supabaseSelect(
+  const rows = await firebaseSelect(
     PARTNER_COMMISSIONS_TABLE,
     `select=id,partner_id,referral_id,amount_eur,status,currency,created_at&id=eq.${encodeURIComponent(commissionId)}&limit=1`
   );
   return Array.isArray(rows) ? rows[0] || null : null;
 }
 
-async function supabaseUpdateById(table, id, payload) {
-  const url = `${SUPABASE_URL}/rest/v1/${table}?id=eq.${encodeURIComponent(id)}`;
-  const response = await fetch(url, {
-    method: 'PATCH',
-    headers: {
-      apikey: SUPABASE_SERVICE_ROLE_KEY,
-      Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-      'Content-Type': 'application/json',
-      Prefer: 'return=representation',
-    },
-    body: JSON.stringify(payload),
-  });
-  const text = await response.text();
-  if (!response.ok) {
-    throw new Error(`Supabase update ${table} fallito (${response.status}): ${text.slice(0, 280)}`);
+async function firebaseUpdateById(table, id, payload) {
+  if (DRY_RUN_MODE) {
+    const tableRows = getDryRunTable(table);
+    const index = tableRows.findIndex((row) => String(row.id) === String(id));
+    if (index < 0) return [];
+    tableRows[index] = { ...tableRows[index], ...cloneValue(payload), updated_at: payload.updated_at || new Date().toISOString() };
+    return [cloneValue(tableRows[index])];
   }
-  try {
-    return JSON.parse(text);
-  } catch {
-    return [];
-  }
+
+  const ref = getFirebaseDb().collection(table).doc(String(id));
+  const snapshot = await runFirebaseWithTimeout(`Lookup Firebase ${table}`, () => ref.get());
+  if (!snapshot.exists) return [];
+  const row = {
+    ...snapshot.data(),
+    ...cloneValue(payload),
+    id: String(id),
+    updated_at: payload.updated_at || new Date().toISOString(),
+  };
+  await runFirebaseWithTimeout(`Update Firebase ${table}`, () => ref.set(row, { merge: true }));
+  return [cloneValue(row)];
 }
 
 app.post('/api/admin/partners/stripe-connect/onboarding-link', async (req, res) => {
@@ -1222,7 +2081,7 @@ app.post('/api/admin/partners/stripe-connect/onboarding-link', async (req, res) 
         },
       });
       stripeAccountId = account.id;
-      await supabaseUpdateById(PARTNERS_TABLE, partner.id, {
+      await firebaseUpdateById(PARTNERS_TABLE, partner.id, {
         stripe_account_id: stripeAccountId,
         payout_method: 'stripe_connect',
         payout_email: partnerEmail,
@@ -1298,19 +2157,17 @@ app.post('/api/admin/partner-commissions/pay', async (req, res) => {
       return res.status(400).json({ ok: false, message: 'Per pagamento carta manuale inserisci riferimento transazione.' });
     }
 
-    const updatedRows = await supabaseUpdateById(PARTNER_COMMISSIONS_TABLE, commission.id, {
+    const updatedRows = await firebaseUpdateById(PARTNER_COMMISSIONS_TABLE, commission.id, {
       status: 'paid',
-      payout_method: requestedMethod,
       payout_reference: finalReference || null,
-      notes: notes || null,
-      paid_at: new Date().toISOString(),
+      notes: notes || `Payout eseguito via ${requestedMethod}`,
       updated_at: new Date().toISOString(),
     });
     const updated = Array.isArray(updatedRows) ? updatedRows[0] || null : null;
 
     if (isValidEmail(partner.email)) {
       try {
-        await sendGmailText({
+        await sendTextEmail({
           env: process.env,
           to: partner.email,
           subject: `Pagamento commissione completato - ${partner.code || 'PARTNER'}`,
@@ -1334,56 +2191,123 @@ app.post('/api/admin/partner-commissions/pay', async (req, res) => {
   }
 });
 
-app.get('/api/supabase/test', async (_req, res) => {
+async function handleFirebaseTest(_req, res, legacy = false) {
   try {
     if (!isSupabaseConfigured()) {
       return res.status(400).json({
         ok: false,
         configured: false,
-        message: 'Configura SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY in .env.local',
+        message: 'Configura FIREBASE_PROJECT_ID in .env.local',
       });
     }
 
-    const url = `${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?select=id,app_id,created_at&order=id.desc&limit=1`;
-    const response = await fetch(url, {
-      headers: {
-        apikey: SUPABASE_SERVICE_ROLE_KEY,
-        Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
-      },
-    });
-    const text = await response.text();
-    if (!response.ok) {
-      return res.status(500).json({
-        ok: false,
-        configured: true,
-        message: `Supabase test fallito (${response.status})`,
-        details: text.slice(0, 300),
-      });
-    }
-
-    let rows = [];
-    try {
-      rows = JSON.parse(text);
-    } catch {
-      rows = [];
-    }
+    const rows = await firebaseSelect(FIREBASE_QUOTES_COLLECTION, 'select=id,app_id,created_at&order=id.desc&limit=1');
 
     return res.json({
       ok: true,
       configured: true,
-      table: SUPABASE_TABLE,
+      provider: 'firebase',
+      legacy,
+      table: FIREBASE_QUOTES_COLLECTION,
       sample: Array.isArray(rows) ? rows[0] || null : null,
     });
   } catch (err) {
     return res.status(500).json({
       ok: false,
       configured: isSupabaseConfigured(),
-      message: err?.message || 'Errore test Supabase',
+      message: err?.message || 'Errore test Firebase',
     });
+  }
+}
+
+app.get('/api/firebase/test', async (req, res) => {
+  if (!isAdminAuthorized(req)) {
+    return res.status(401).json({ ok: false, message: 'Non autorizzato.' });
+  }
+  return handleFirebaseTest(req, res, false);
+});
+
+// Self-test PDF: verifica il motore Chromium nel runtime serverless senza inviare email.
+app.get('/api/debug/pdf-selftest', async (req, res) => {
+  try {
+    if (!isAdminAuthorized(req)) {
+      return res.status(401).json({ ok: false, message: 'Non autorizzato.' });
+    }
+    const started = Date.now();
+    const pdf = await runWithTimeout(
+      'PDF self-test',
+      () =>
+        generateQuotePDF({
+          clientName: 'Self Test',
+          companyName: 'EMOTIVE',
+          businessType: 'Ristorante',
+          location: 'Messina',
+          squareMeters: 120,
+          totalPrice: 945,
+          depositPercentage: 30,
+          depositTotal: 345.87,
+          remainingTotal: 807.03,
+          projectDescription:
+            'Documento di collaudo generato dal runtime di produzione per verificare la resa del PDF.',
+          conceptReport: 'Relazione concept di collaudo.',
+        }),
+      PDF_GENERATION_TIMEOUT_MS
+    );
+    const buffer = Buffer.isBuffer(pdf) ? pdf : Buffer.from(pdf || []);
+    return res.json({
+      ok: buffer.length > 20000,
+      bytes: buffer.length,
+      header: buffer.subarray(0, 5).toString('latin1'),
+      ms: Date.now() - started,
+      runtime: process.version,
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, message: err?.message || 'Errore self-test PDF.' });
   }
 });
 
-app.get('/api/minimax/test', async (_req, res) => {
+// Self-test Firebase: verifica scrittura/lettura/cancellazione reale su una collezione
+// dedicata al collaudo (p0_selftest). Non tocca clienti, pratiche o preventivi.
+app.get('/api/debug/firebase-selftest', async (req, res) => {
+  try {
+    if (!isAdminAuthorized(req)) {
+      return res.status(401).json({ ok: false, message: 'Non autorizzato.' });
+    }
+    if (!isSupabaseConfigured()) {
+      return res.status(400).json({
+        ok: false,
+        configured: false,
+        message: 'Firebase Admin non configurato (mancano FIREBASE_PROJECT_ID/CLIENT_EMAIL/PRIVATE_KEY).',
+      });
+    }
+    if (DRY_RUN_MODE) {
+      return res.json({ ok: true, dry_run: true, note: 'Dry run: nessuna scrittura reale.' });
+    }
+    const table = 'p0_selftest';
+    const marker = `selftest_${Date.now()}`;
+    const written = await firebaseUpsert(table, { id: marker, probe: 'ok', created_at: new Date().toISOString() });
+    const readBack = await firebaseSelect(table, `id=eq.${marker}&limit=1`);
+    const db = getFirebaseDb();
+    await runFirebaseWithTimeout(`Delete Firebase ${table}`, () => db.collection(table).doc(marker).delete());
+    const afterDelete = await firebaseSelect(table, `id=eq.${marker}&limit=1`);
+
+    return res.json({
+      ok: Boolean(written?.[0]?.id === marker && readBack?.length === 1 && (afterDelete || []).length === 0),
+      collection: table,
+      wrote: written?.[0]?.id || null,
+      readBack: readBack?.length || 0,
+      leftAfterDelete: (afterDelete || []).length,
+      ms: true,
+    });
+  } catch (err) {
+    return res.status(500).json({ ok: false, message: err?.message || 'Errore self-test Firebase.' });
+  }
+});
+
+app.get('/api/minimax/test', async (req, res) => {
+  if (!isAdminAuthorized(req)) {
+    return res.status(401).json({ ok: false, message: 'Non autorizzato.' });
+  }
   try {
     const result = await generateMiniMaxConceptReport({
       businessType: 'Ristorante contemporaneo',
@@ -1425,7 +2349,7 @@ function getBaseUrl(req) {
 app.post('/api/stripe/create-checkout-session', async (req, res) => {
   try {
     if (!stripe) {
-      return res.status(500).send('Stripe non configurato. Imposta STRIPE_SECRET_KEY in .env.local (sk_test_... o sk_live_...).');
+      return res.status(500).json({ ok: false, message: 'Stripe non configurato. Imposta STRIPE_SECRET_KEY (sk_test_... o sk_live_...).' });
     }
 
     const { email, clientName, businessType, location, totalPrice } = req.body || {};
@@ -1436,7 +2360,7 @@ app.post('/api/stripe/create-checkout-session', async (req, res) => {
     );
     const amountCents = Math.round(serverDepositIncVat * 100);
     if (!Number.isFinite(amountCents) || amountCents <= 0 || !Number.isFinite(totalExVat) || totalExVat <= 0) {
-      return res.status(400).send('Importo acconto non valido.');
+      return res.status(400).json({ ok: false, message: 'Importo acconto non valido.' });
     }
 
     const baseUrl = getBaseUrl(req);
@@ -1463,6 +2387,7 @@ app.post('/api/stripe/create-checkout-session', async (req, res) => {
         },
       },
       metadata: {
+        email: typeof email === 'string' ? email : '',
         clientName: typeof clientName === 'string' ? clientName : '',
         businessType: typeof businessType === 'string' ? businessType : '',
         location: typeof location === 'string' ? location : '',
@@ -1474,19 +2399,35 @@ app.post('/api/stripe/create-checkout-session', async (req, res) => {
     return res.json({ url: paymentLink.url });
   } catch (err) {
     console.error(err);
-    res.status(500).send('Errore creazione link pagamento Stripe.');
+    res.status(500).json({ ok: false, message: 'Errore creazione link pagamento Stripe.' });
   }
 });
 
 app.get('/api/stripe/session-status', async (req, res) => {
   try {
-    if (!stripe) {
-      return res.status(500).send('Stripe non configurato. Imposta STRIPE_SECRET_KEY in .env.local (sk_test_... o sk_live_...).');
-    }
-
     const sessionId = req.query.session_id;
     if (typeof sessionId !== 'string' || !sessionId.startsWith('cs_')) {
-      return res.status(400).send('session_id non valido.');
+      return res.status(400).json({ ok: false, message: 'session_id non valido.' });
+    }
+
+    if (DRY_RUN_MODE) {
+      return res.json({
+        ok: true,
+        id: sessionId,
+        status: 'complete',
+        payment_status: 'paid',
+        amount_total: 0,
+        currency: 'eur',
+        customer_email: null,
+        dry_run: true,
+      });
+    }
+
+    if (!stripe) {
+      return res.status(500).json({
+        ok: false,
+        message: 'Stripe non configurato. Imposta STRIPE_SECRET_KEY (sk_test_... o sk_live_...).',
+      });
     }
 
     const session = await stripe.checkout.sessions.retrieve(sessionId);
@@ -1501,7 +2442,7 @@ app.get('/api/stripe/session-status', async (req, res) => {
     });
   } catch (err) {
     console.error(err);
-    res.status(500).send('Errore verifica sessione Stripe.');
+    res.status(500).json({ ok: false, message: 'Errore verifica sessione Stripe.' });
   }
 });
 
@@ -1528,7 +2469,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
     } = req.body || {};
     
     if (typeof to !== 'string' || !to.includes('@')) {
-      return res.status(400).send('Campo "to" non valido.');
+      return res.status(400).json({ ok: false, message: 'Campo "to" non valido.' });
     }
 
     const iban = 'IT69J3609201600991466031460';
@@ -1541,7 +2482,8 @@ app.post('/api/gmail/send-quote', async (req, res) => {
       manualOverridePrice: null,
       isAdminOverride: false,
     });
-    const effectiveTotalPrice = Number(dynamicPricing.finalPriceExVat || totalPrice || 0);
+    const designPrice = Number(dynamicPricing.finalPriceExVat || totalPrice || 0);
+    const effectiveTotalPrice = designPrice;
     const effectiveDepositPercentage = FIXED_CLIENT_DEPOSIT_PERCENT;
     const effectiveDepositTotal = Number(
       (effectiveTotalPrice * (effectiveDepositPercentage / 100) * 1.22).toFixed(2)
@@ -1590,65 +2532,79 @@ app.post('/api/gmail/send-quote', async (req, res) => {
       sentAt: new Date().toISOString()
     };
     
-    // Salva in Airtable
-    await saveToAirtable({
+    // Aggiorna il cliente EMOTIVE in Airtable
+    await upsertAirtableClient({
       firstName: firstName || '',
       lastName: lastName || '',
+      clientName: fullName,
       email: to,
       phone: req.body.phone || '',
-      businessType: businessType || ''
+      address: address || '',
+      businessType: businessType || '',
+      location: location || '',
+      squareMeters: squareMeters || '',
+      companyName: companyName || '',
+      vatNumber: vatNumber || '',
+      projectDescription: projectDescription || '',
+      totalPrice: effectiveTotalPrice,
+      quoteNumber,
     });
 
     const paymentLinkExpiresAt = new Date(Date.now() + PAYMENT_LINK_VALID_HOURS * 60 * 60 * 1000).toISOString();
 
-    if (!stripe) {
-      return res.status(500).send('Stripe non configurato. Impossibile inviare il preventivo senza link pagamento.');
-    }
-
-    // Crea Payment Link Stripe; il link nell'email scade dopo 24 ore
+    // Crea Payment Link Stripe; se non disponibile inviamo comunque il preventivo
+    // con opzione bonifico (no hard-fail commerciale).
     let stripeUrl = '';
-    try {
-      const amountCents = Math.round((effectiveDepositTotal || 0) * 100);
-      const appBaseUrl = process.env.APP_BASE_URL || 'http://localhost:3002';
+    if (!stripe) {
+      console.warn('⚠️ Stripe non configurato: invio preventivo senza link pagamento Stripe.');
+    } else {
+      try {
+        const amountCents = Math.round((effectiveDepositTotal || 0) * 100);
+        const appBaseUrl = process.env.APP_BASE_URL || 'http://localhost:3002';
 
-      const paymentLink = await stripe.paymentLinks.create({
-        line_items: [
-          {
-            quantity: 1,
-            price_data: {
-              currency: 'eur',
-              unit_amount: amountCents,
-              product_data: {
-                name: 'Acconto Protocollo EMOTIVE®',
-                description: `${fullName} - ${businessType || ''} - ${location || ''}`,
+        const paymentLink = await runWithTimeout(
+          'Creazione payment link Stripe',
+          () =>
+            stripe.paymentLinks.create({
+              line_items: [
+                {
+                  quantity: 1,
+                  price_data: {
+                    currency: 'eur',
+                    unit_amount: amountCents,
+                    product_data: {
+                      name: 'Acconto Protocollo EMOTIVE®',
+                      description: `${fullName} - ${businessType || ''} - ${location || ''}`,
+                    },
+                  },
+                },
+              ],
+              after_completion: {
+                type: 'redirect',
+                redirect: {
+                  url: `${appBaseUrl}/?session_id={CHECKOUT_SESSION_ID}#success`,
+                },
               },
-            },
-          },
-        ],
-        after_completion: {
-          type: 'redirect',
-          redirect: {
-            url: `${appBaseUrl}/?session_id={CHECKOUT_SESSION_ID}#success`,
-          },
-        },
-        metadata: {
-          firstName: firstName || '',
-          lastName: lastName || '',
-          clientName: fullName,
-          businessType: businessType || '',
-          location: location || '',
-          totalPrice: String(effectiveTotalPrice || ''),
-        },
-      });
-      stripeUrl = paymentLink.url;
-      console.log(`✅ Link pagamento creato (valido ${PAYMENT_LINK_VALID_HOURS} ore): ${stripeUrl}`);
-    } catch (stripeErr) {
-      console.warn('⚠️ Impossibile creare Payment Link Stripe:', stripeErr.message);
-      return res.status(500).send('Errore creazione link pagamento Stripe. Preventivo non inviato.');
+              metadata: {
+                firstName: firstName || '',
+                lastName: lastName || '',
+                clientName: fullName,
+                businessType: businessType || '',
+                location: location || '',
+                totalPrice: String(effectiveTotalPrice || ''),
+              },
+            }),
+          STRIPE_OPERATION_TIMEOUT_MS
+        );
+        stripeUrl = paymentLink.url;
+        console.log(`✅ Link pagamento creato (valido ${PAYMENT_LINK_VALID_HOURS} ore): ${stripeUrl}`);
+      } catch (stripeErr) {
+        console.warn('⚠️ Impossibile creare Payment Link Stripe, continuo invio senza Stripe:', stripeErr.message);
+      }
     }
 
     try {
-      const supabaseResult = await upsertSupabaseRecord({
+      const firebaseResult = await upsertFirebaseRecord({
         app_id: preventivo.id,
         event_type: 'email_sent',
         quote_number: quoteNumber,
@@ -1692,8 +2648,8 @@ app.post('/api/gmail/send-quote', async (req, res) => {
         },
         timestamp_utc: preventivo.timestamp,
       });
-      if (supabaseResult?.ok) {
-        console.log(`✅ Sincronizzato con Supabase: ${preventivo.id}`);
+      if (firebaseResult?.ok) {
+        console.log(`✅ Sincronizzato con Firebase: ${preventivo.id}`);
       }
       if (referralCodeForTracking) {
         const referralResult = await createPartnerReferralAndCommission({
@@ -1716,7 +2672,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
             referralResult.commissionCreated
           ) {
             try {
-              await sendGmailText({
+              await sendTextEmail({
                 env: process.env,
                 to: referralResult.partnerEmail,
                 subject: `Nuova commissione registrata - ${referralResult.partnerCode || 'PARTNER'}`,
@@ -1737,7 +2693,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
           }
           if (isValidEmail(LEAD_NOTIFICATION_EMAIL)) {
             try {
-              await sendGmailText({
+              await sendTextEmail({
                 env: process.env,
                 to: LEAD_NOTIFICATION_EMAIL,
                 subject: `Referral attivo - Partner ${referralResult.partnerCode || referralCodeForTracking}`,
@@ -1751,7 +2707,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
                   `Commissione creata: ${referralResult.commissionCreated ? 'si' : 'no'}\n` +
                   `Importo commissione: EUR ${Number(referralResult.commissionAmountEur || 0).toFixed(2)}\n` +
                   `Stato: pending\n\n` +
-                  `Evento tracciato su Supabase.`,
+                  `Evento tracciato su Firebase.`,
               });
               console.log(`✅ Notifica referral admin inviata a ${LEAD_NOTIFICATION_EMAIL}`);
             } catch (adminNotifyErr) {
@@ -1760,69 +2716,71 @@ app.post('/api/gmail/send-quote', async (req, res) => {
           }
         }
       }
-    } catch (supabaseErr) {
-      console.warn('⚠️ Errore sincronizzazione Supabase (send-quote):', supabaseErr.message);
+    } catch (firebaseErr) {
+      console.warn('⚠️ Errore sincronizzazione Firebase (send-quote):', firebaseErr.message);
     }
 
-    let conceptReportText = '';
     try {
-      let conceptResult;
-      if (AI_PROVIDER_MODE === 'huggingface_only') {
-        conceptResult = await generateHuggingFaceConceptReport({
-          clientName: fullName,
-          businessType,
-          location,
-          squareMeters,
-          projectDescription,
-          variant: conceptVariant,
-        });
-      } else {
-        try {
-          conceptResult = await generateMiniMaxConceptReport({
-            clientName: fullName,
-            businessType,
-            location,
-            squareMeters,
-            projectDescription,
-            variant: conceptVariant,
-          });
-        } catch (minimaxErr) {
-          console.warn('⚠️ MiniMax non disponibile, provo Gemini:', minimaxErr?.message || minimaxErr);
-          try {
-            conceptResult = await generateGeminiConceptReport({
-              clientName: fullName,
-              businessType,
-              location,
-              squareMeters,
-              projectDescription,
-              variant: conceptVariant,
-            });
-          } catch (geminiErr) {
-            console.warn('⚠️ Gemini non disponibile, provo HuggingFace:', geminiErr?.message || geminiErr);
-            conceptResult = await generateHuggingFaceConceptReport({
-              clientName: fullName,
-              businessType,
-              location,
-              squareMeters,
-              projectDescription,
-              variant: conceptVariant,
-            });
-          }
-        }
-      }
-      conceptReportText = sanitizeConceptReport(conceptResult.text, fullName, businessType);
-      console.log(`✅ Relazione concept generata (${conceptResult.source}, ${conceptVariant})`);
-    } catch (aiErr) {
-      console.warn('⚠️ AI non disponibile, uso fallback esteso:', aiErr?.message || aiErr);
-      conceptReportText = sanitizeConceptReport(buildPersonalizedFallbackConceptReport({
-        clientName: fullName,
-        businessType,
+      crmBridgeResult = await ensureCrmClientAndPracticeFromLead({
+        leadNumber: '',
+        referenceCode: quoteNumber,
+        fullName,
+        email: to,
+        phone: req.body.phone || '',
+        companyName,
+        vatNumber,
         location,
+        businessType,
         squareMeters,
-        projectDescription,
-        variant: conceptVariant,
-      }), fullName, businessType);
-      console.log(`ℹ️ Relazione concept fallback usata (${conceptVariant})`);
+        totalPrice: effectiveTotalPrice,
+        depositTotal: effectiveDepositTotal,
+        createPractice: true,
+        source: 'preventivatore_send_quote',
+      });
+      if (crmBridgeResult?.ok) {
+        console.log(`✅ Bridge CRM preventivo completato: practice ${crmBridgeResult.practiceId} (${crmBridgeResult.referenceCode})`);
+      }
+    } catch (crmBridgeErr) {
+      console.warn('⚠️ Errore bridge CRM (send-quote):', crmBridgeErr?.message || crmBridgeErr);
+    }
+
+    try {
+      const airtableSync = await upsertAirtableClient({
+        firstName: firstName || '',
+        lastName: lastName || '',
+        clientName: fullName,
+        email: to,
+        phone: req.body.phone || '',
+        address: address || '',
+        businessType: businessType || '',
+        location: location || '',
+        squareMeters: squareMeters || '',
+        companyName: companyName || '',
+        vatNumber: vatNumber || '',
+        projectDescription: projectDescription || '',
+        totalPrice: effectiveTotalPrice,
+        quoteNumber,
+      });
+      if (airtableSync?.id) {
+        console.log(`âœ… Preventivo associato al cliente Airtable: ${airtableSync.id}`);
+      }
+    } catch (airtableErr) {
+      console.warn('âš ï¸ Errore sync Airtable (send-quote):', airtableErr?.message || airtableErr);
+    }
+
+    const conceptResult = await generateConceptReport({
+      clientName: fullName,
+      businessType,
+      location,
+      squareMeters,
+      projectDescription,
+      variant: conceptVariant,
+    });
+    const conceptReportText = sanitizeConceptReport(conceptResult.text, fullName, businessType);
+    if (String(conceptResult.source || '').startsWith('fallback')) {
+      console.log(`ℹ️ Relazione concept fallback usata (${conceptResult.source}, ${conceptVariant})`);
+    } else {
+      console.log(`✅ Relazione concept generata (${conceptResult.source}, ${conceptVariant})`);
     }
 
     // Genera HTML email stile sito web moderno
@@ -1841,60 +2799,95 @@ app.post('/api/gmail/send-quote', async (req, res) => {
       remainingTotal: effectiveRemainingTotal,
       iban,
       stripeUrl,
-      conceptReport: conceptReportText
+      conceptReport: conceptReportText,
+      websiteShowcaseIncludedInPhaseB: true,
     });
 
     // Genera PDF con encoding corretto
     console.log('Generazione PDF in corso...');
-    const pdfBuffer = await generateQuotePDF({
-      clientName: fullName,
-      companyName,
-      vatNumber,
-      address,
-      businessType,
-      location,
-      squareMeters,
-      projectDescription,
-      totalPrice: effectiveTotalPrice,
-      depositPercentage: effectiveDepositPercentage,
-      depositTotal: effectiveDepositTotal,
-      remainingTotal: effectiveRemainingTotal,
-      iban,
-      stripeUrl,
-      conceptReport: conceptReportText
-    });
-    console.log('PDF generato con successo');
+    let pdfBuffer = null;
+    const deliveryWarnings = [];
+    try {
+      pdfBuffer = DRY_RUN_MODE
+        ? Buffer.from(`DRY RUN PDF\nPreventivo: ${quoteNumber}\nCliente: ${fullName}\n`)
+        : await runWithTimeout(
+            'Generazione PDF preventivo',
+            () =>
+              generateQuotePDF({
+                clientName: fullName,
+                companyName,
+                vatNumber,
+                address,
+                businessType,
+                location,
+                squareMeters,
+                projectDescription,
+                totalPrice: effectiveTotalPrice,
+                depositPercentage: effectiveDepositPercentage,
+                depositTotal: effectiveDepositTotal,
+                remainingTotal: effectiveRemainingTotal,
+                iban,
+                stripeUrl,
+                conceptReport: conceptReportText,
+                websiteShowcaseIncludedInPhaseB: true,
+              }),
+            PDF_GENERATION_TIMEOUT_MS
+          );
+      console.log(DRY_RUN_MODE ? 'PDF dry run generato con successo' : 'PDF generato con successo');
+    } catch (pdfErr) {
+      const warning = `PDF non allegato: ${pdfErr?.message || 'errore generazione PDF'}`;
+      deliveryWarnings.push(warning);
+      console.warn('WARNING:', warning);
+    }
 
     // Invia email HTML CON PDF allegato
     console.log(`Invio email HTML + PDF a: ${to}`);
     console.log(`Da: ${process.env.GMAIL_FROM}`);
     console.log(`Oggetto: ${subject}`);
     
-    const data = await sendGmailHtml({
-      env: process.env,
-      to,
-      subject,
-      html: htmlEmail,
-      attachments: [
-        {
-          filename: `Preventivo_EMOTIVE_${fullName?.replace(/\s+/g, '_') || 'Cliente'}.pdf`,
-          content: pdfBuffer,
-          mimeType: 'application/pdf'
-        }
-      ]
-    });
+    const attachments = pdfBuffer
+      ? [
+          {
+            filename: `Preventivo_EMOTIVE_${fullName?.replace(/\s+/g, '_') || 'Cliente'}.pdf`,
+            content: pdfBuffer,
+            mimeType: 'application/pdf'
+          }
+        ]
+      : [];
+    let data = null;
+    let deliveryStatus = 'sent';
+
+    try {
+      data = await sendHtmlEmail({
+        env: process.env,
+        to,
+        subject,
+        html: htmlEmail,
+        attachments,
+      });
 
     console.log(`✅ Email HTML + PDF inviata! ID: ${data.id}`);
     console.log(`📧 Controlla la casella di ${to}`);
 
+    } catch (emailErr) {
+      if (!SOFT_FAIL_QUOTE_DELIVERY) {
+        throw emailErr;
+      }
+      deliveryStatus = 'manual_followup_required';
+      const warning = `Invio automatico cliente non riuscito: ${emailErr?.message || 'errore email sconosciuto'}`;
+      deliveryWarnings.push(warning);
+      data = { id: `manual_followup_${Date.now()}` };
+      console.warn('WARNING:', warning);
+    }
+
     if (isValidEmail(LEAD_NOTIFICATION_EMAIL)) {
       try {
-        await sendGmailText({
+        await sendTextEmail({
           env: process.env,
           to: LEAD_NOTIFICATION_EMAIL,
           subject: `[Interno] Preventivo inviato al cliente - ${quoteNumber}`,
           text:
-            `Il preventivo completo (HTML + PDF) e stato inviato al cliente.\n\n` +
+            `Preventivo elaborato e registrato dal sistema.\n\n` +
             `Preventivo: ${quoteNumber}\n` +
             `Cliente: ${fullName || 'n/d'}\n` +
             `Email cliente: ${to}\n` +
@@ -1903,7 +2896,9 @@ app.post('/api/gmail/send-quote', async (req, res) => {
             `Mq: ${squareMeters || 'n/d'}\n` +
             `Totale progetto (ex IVA): EUR ${Number(effectiveTotalPrice || 0).toFixed(2)}\n` +
             `Codice referral: ${referralCodeForTracking || 'n/d'}\n` +
-            `Gmail message id: ${data.id || 'n/d'}\n`,
+            `Delivery status: ${deliveryStatus}\n` +
+            `Message id: ${data.id || 'n/d'}\n` +
+            `${deliveryWarnings.length ? `Warning: ${deliveryWarnings.join(' | ')}\n` : ''}`,
         });
         console.log(`✅ Notifica interna invio preventivo a ${LEAD_NOTIFICATION_EMAIL}`);
       } catch (internalErr) {
@@ -1911,16 +2906,26 @@ app.post('/api/gmail/send-quote', async (req, res) => {
       }
     }
     
-    res.json({ ok: true, id: data.id, preventivoId: preventivo.id, quoteNumber, conceptVariant });
+    res.json({
+      ok: true,
+      id: data.id,
+      preventivoId: preventivo.id,
+      quoteNumber,
+      conceptVariant,
+      deliveryStatus,
+      attachmentIncluded: attachments.length > 0,
+      warnings: deliveryWarnings,
+    });
   } catch (err) {
     console.error('Errore invio email HTML + PDF:', err);
-    res.status(500).send(err?.message || 'Errore invio Gmail.');
+    res.status(500).json({ ok: false, message: err?.message || 'Errore invio Gmail.' });
   }
 });
 
 // Endpoint per salvare i lead nel database
 app.post('/api/leads/save', async (req, res) => {
   try {
+    let crmBridgeResult = null;
     const { 
       firstName,
       lastName,
@@ -1942,7 +2947,7 @@ app.post('/api/leads/save', async (req, res) => {
     
     // Validazione minima
     if (typeof email !== 'string' || !email.includes('@')) {
-      return res.status(400).send('Email non valida.');
+      return res.status(400).json({ ok: false, message: 'Email non valida.' });
     }
     
     const dynamicPricing = await calculateDynamicPricing({
@@ -1989,16 +2994,26 @@ app.post('/api/leads/save', async (req, res) => {
     };
     
     // Salva in Airtable
-    const airtableId = await saveToAirtable({
+    const airtableSync = await upsertAirtableClient({
       firstName: firstName || '',
       lastName: lastName || '',
+      clientName: fullName,
       email,
       phone: phone || '',
-      businessType: businessType || ''
+      address: address || '',
+      businessType: businessType || '',
+      location: location || '',
+      squareMeters: squareMeters || '',
+      companyName: companyName || '',
+      vatNumber: vatNumber || '',
+      projectDescription: projectDescription || '',
+      totalPrice: effectiveTotalPrice,
+      leadNumber: newLead.leadNumber || leadNumber,
     });
+    const airtableId = airtableSync?.id || null;
 
     try {
-      const supabaseResult = await upsertSupabaseRecord({
+      const firebaseResult = await upsertFirebaseRecord({
         app_id: newLead.id,
         event_type: 'lead_saved',
         quote_number: '',
@@ -2041,11 +3056,11 @@ app.post('/api/leads/save', async (req, res) => {
         },
         timestamp_utc: newLead.timestamp,
       });
-      if (supabaseResult?.ok) {
-        console.log(`✅ Lead sincronizzato con Supabase: ${newLead.id}`);
+      if (firebaseResult?.ok) {
+        console.log(`✅ Lead sincronizzato con Firebase: ${newLead.id}`);
       }
-    } catch (supabaseErr) {
-      console.warn('⚠️ Errore sincronizzazione Supabase (lead-save):', supabaseErr.message);
+    } catch (firebaseErr) {
+      console.warn('⚠️ Errore sincronizzazione Firebase (lead-save):', firebaseErr.message);
     }
 
     try {
@@ -2061,9 +3076,11 @@ app.post('/api/leads/save', async (req, res) => {
         squareMeters,
         totalPrice: effectiveTotalPrice,
         depositTotal,
+        createPractice: false,
+        source: 'preventivatore_lead_save',
       });
       if (crmBridgeResult?.ok) {
-        console.log(`✅ Bridge CRM creato: practice ${crmBridgeResult.practiceId} (${crmBridgeResult.referenceCode})`);
+        console.log(`✅ Bridge CRM lead allineato: client ${crmBridgeResult.clientId}`);
       }
     } catch (crmBridgeErr) {
       console.warn('⚠️ Errore bridge automatico verso CRM:', crmBridgeErr?.message || crmBridgeErr);
@@ -2071,7 +3088,7 @@ app.post('/api/leads/save', async (req, res) => {
 
     if (isValidEmail(LEAD_NOTIFICATION_EMAIL)) {
       try {
-        await sendGmailText({
+        await sendTextEmail({
           env: process.env,
           to: LEAD_NOTIFICATION_EMAIL,
           subject: `Nuova richiesta preventivo - ${newLead.leadNumber || leadNumber}`,
@@ -2088,7 +3105,7 @@ app.post('/api/leads/save', async (req, res) => {
             `Acconto (%): ${Number(effectiveDepositPercentage || 30).toFixed(0)}\n` +
             `Codice sconto: ${dynamicPricing.appliedDiscountCode || 'n/d'}\n` +
             `Codice referral: ${referralCodeForTracking || 'n/d'}\n\n` +
-            `I dati sono stati inviati a Supabase e Airtable.`,
+            `I dati sono stati inviati a Firebase e Airtable.`,
         });
       } catch (notifyErr) {
         console.warn('⚠️ Notifica nuovo lead non inviata:', notifyErr?.message || notifyErr);
@@ -2109,8 +3126,30 @@ app.post('/api/leads/save', async (req, res) => {
     });
   } catch (err) {
     console.error('Errore salvataggio lead:', err);
-    res.status(500).send('Errore salvataggio lead.');
+    res.status(500).json({ ok: false, message: 'Errore salvataggio lead.' });
   }
+});
+
+// ---------------------------------------------------------------- API fallback
+// Ogni rotta /api deve rispondere JSON: mai HTML (index.html) o body vuoto.
+app.use('/api', (req, res) => {
+  res.status(404).json({
+    ok: false,
+    error: 'not_found',
+    message: `Endpoint API non trovato: ${req.method} ${req.originalUrl}`,
+  });
+});
+
+// Error handler JSON (evita HTML di default di Express)
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, _next) => {
+  console.error('Errore non gestito API:', err?.message || err);
+  if (res.headersSent) return;
+  res.status(500).json({
+    ok: false,
+    error: 'internal_error',
+    message: err?.message || 'Errore interno del server.',
+  });
 });
 
 if (process.env.START_SERVER !== 'false') {
@@ -2120,4 +3159,3 @@ if (process.env.START_SERVER !== 'false') {
 }
 
 module.exports = app;
-

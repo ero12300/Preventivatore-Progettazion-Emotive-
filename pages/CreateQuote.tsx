@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { AppView, ProjectState } from '../types';
+import { readJsonOrThrow } from '../lib/api';
 
 /** Acconto protocollo: fisso, non modificabile dal cliente. */
 const FIXED_DEPOSIT_PERCENT = 30;
@@ -56,8 +57,12 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
     "Farmacia / Parafarmacia"
   ];
 
+  const updateProjectState = (patch: Partial<ProjectState>) => {
+    setProjectState((prev) => ({ ...prev, ...patch }));
+  };
+
   const syncBusinessTypeField = (categories: string[]) => {
-    setProjectState({ ...projectState, businessType: categories.join(', ') });
+    updateProjectState({ businessType: categories.join(', ') });
   };
 
   const toggleCategory = (category: string) => {
@@ -90,7 +95,7 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
 
   const handlePriceChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = parseFloat(e.target.value) || 0;
-    setProjectState({ ...projectState, totalPrice: value });
+    updateProjectState({ totalPrice: value });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -122,24 +127,17 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
         }),
       });
 
-      const responseText = await response.text();
-      if (!response.ok) {
-        throw new Error(responseText || 'Errore salvataggio lead.');
-      }
+      const payload = await readJsonOrThrow<{ leadNumber?: string }>(
+        response,
+        'Errore salvataggio lead.'
+      );
 
-      let payload: any = {};
-      try {
-        payload = JSON.parse(responseText);
-      } catch {
-        payload = {};
-      }
-
-      setProjectState({
-        ...projectState,
+      setProjectState((prev) => ({
+        ...prev,
         leadCaptured: true,
         leadCapturedAt: new Date().toISOString(),
-        leadNumber: payload?.leadNumber || projectState.leadNumber,
-      });
+        leadNumber: payload?.leadNumber || prev.leadNumber,
+      }));
     } catch (err: any) {
       setLeadSaveError(err?.message || 'Errore salvataggio lead. Riprova.');
       return;
@@ -172,20 +170,32 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
           referralCode: (projectState.referralCode || referralCode).trim() || undefined,
         }),
       });
-      const data = await response.json();
-      if (!response.ok || !data?.ok) {
+      const data = await readJsonOrThrow<{
+        ok?: boolean;
+        message?: string;
+        finalPriceExVat?: number;
+        pricingRuleId?: string;
+        pricingRuleName?: string;
+        appliedDiscountCode?: string | null;
+        appliedReferralCode?: string | null;
+      }>(response, 'Errore calcolo prezzo automatico.');
+      if (!data?.ok) {
         throw new Error(data?.message || 'Errore calcolo prezzo automatico.');
       }
-      setProjectState({
-        ...projectState,
-        totalPrice: Number(data.finalPriceExVat || 0),
-        depositPercentage: FIXED_DEPOSIT_PERCENT,
-        pricingRuleId: data.pricingRuleId || undefined,
-        pricingRuleLabel: data.pricingRuleName || undefined,
-        appliedDiscountCode: data.appliedDiscountCode || undefined,
-        appliedReferralCode: data.appliedReferralCode || undefined,
-        discountCode: discountCode.trim() || undefined,
-        referralCode: referralCode.trim() || undefined,
+      setProjectState((prev) => {
+        const designPrice = Number(data.finalPriceExVat || 0);
+        return {
+          ...prev,
+          designPrice,
+          totalPrice: designPrice,
+          depositPercentage: FIXED_DEPOSIT_PERCENT,
+          pricingRuleId: data.pricingRuleId || undefined,
+          pricingRuleLabel: data.pricingRuleName || undefined,
+          appliedDiscountCode: data.appliedDiscountCode || undefined,
+          appliedReferralCode: data.appliedReferralCode || undefined,
+          discountCode: discountCode.trim() || undefined,
+          referralCode: referralCode.trim() || undefined,
+        };
       });
       return true;
     } catch (err: any) {
@@ -327,7 +337,7 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
                       required 
                       placeholder="es. Milano" 
                       value={projectState.location} 
-                      onChange={e => setProjectState({...projectState, location: e.target.value})} 
+                      onChange={e => updateProjectState({ location: e.target.value })} 
                       className="w-full bg-white/5 border-b border-white/20 p-6 text-white outline-none font-light" 
                     />
                   </div>
@@ -341,8 +351,7 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
                       min="1"
                       placeholder="es. 120" 
                       value={projectState.squareMeters || ''} 
-                      onChange={e => setProjectState({...projectState, squareMeters: e.target.value})}
-                      onBlur={() => { void calculatePriceFromMq({ silent: true }); }}
+                      onChange={e => updateProjectState({ squareMeters: e.target.value })}
                       className="w-full bg-white/5 border-b border-white/20 p-6 text-white outline-none font-light" 
                     />
                   </div>
@@ -360,7 +369,7 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
                       onChange={(e) => {
                         const value = e.target.value;
                         setDiscountCode(value);
-                        setProjectState({ ...projectState, discountCode: value });
+                        updateProjectState({ discountCode: value });
                       }}
                       className="w-full bg-white/5 border-b border-white/20 p-4 text-sm focus:border-brand-gold transition-all text-white outline-none font-light"
                     />
@@ -371,7 +380,7 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
                       onChange={(e) => {
                         const value = e.target.value;
                         setReferralCode(value);
-                        setProjectState({ ...projectState, referralCode: value });
+                        updateProjectState({ referralCode: value });
                       }}
                       className="w-full bg-white/5 border-b border-white/20 p-4 text-sm focus:border-brand-gold transition-all text-white outline-none font-light"
                     />
@@ -386,7 +395,7 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
                     rows={4}
                     placeholder="Esempio: Obiettivo: aumentare ticket medio e percezione premium. Target: donna 30-55 alto spendente. Stile: elegante, caldo, minimal-luxury. Criticita operative: flussi reception/cabine e privacy nelle aree trattamento." 
                     value={projectState.projectDescription || ''} 
-                    onChange={e => setProjectState({...projectState, projectDescription: e.target.value})} 
+                    onChange={e => updateProjectState({ projectDescription: e.target.value })} 
                     className="w-full bg-white/5 border border-white/20 p-6 text-white outline-none font-light resize-none focus:border-brand-gold transition-all" 
                   />
                   <p className="text-[10px] text-gray-500 italic">
@@ -425,7 +434,7 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
                       required 
                       placeholder="Mario" 
                       value={projectState.firstName} 
-                      onChange={e => setProjectState({...projectState, firstName: e.target.value})} 
+                      onChange={e => updateProjectState({ firstName: e.target.value })} 
                       className="w-full bg-white/5 border-b border-white/20 p-6 text-white outline-none font-light" 
                     />
                   </div>
@@ -438,7 +447,7 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
                       required 
                       placeholder="Rossi" 
                       value={projectState.lastName} 
-                      onChange={e => setProjectState({...projectState, lastName: e.target.value})} 
+                      onChange={e => updateProjectState({ lastName: e.target.value })} 
                       className="w-full bg-white/5 border-b border-white/20 p-6 text-white outline-none font-light" 
                     />
                   </div>
@@ -453,7 +462,7 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
                     required 
                     placeholder="mario.rossi@email.com" 
                     value={projectState.email} 
-                    onChange={e => setProjectState({...projectState, email: e.target.value})} 
+                    onChange={e => updateProjectState({ email: e.target.value })} 
                     className="w-full bg-white/5 border-b border-white/20 p-6 text-white outline-none font-light" 
                   />
                 </div>
@@ -467,7 +476,7 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
                       type="tel" 
                       placeholder="+39 123 456 7890" 
                       value={projectState.phone || ''} 
-                      onChange={e => setProjectState({...projectState, phone: e.target.value})} 
+                      onChange={e => updateProjectState({ phone: e.target.value })} 
                       className="w-full bg-white/5 border-b border-white/10 p-6 text-white outline-none font-light focus:border-white/30 transition-all" 
                     />
                   </div>
@@ -479,7 +488,7 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
                       type="text" 
                       placeholder="Nome Azienda S.r.l." 
                       value={projectState.companyName || ''} 
-                      onChange={e => setProjectState({...projectState, companyName: e.target.value})} 
+                      onChange={e => updateProjectState({ companyName: e.target.value })} 
                       className="w-full bg-white/5 border-b border-white/10 p-6 text-white outline-none font-light focus:border-white/30 transition-all" 
                     />
                   </div>
@@ -494,7 +503,7 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
                       type="text" 
                       placeholder="12345678901" 
                       value={projectState.vatNumber || ''} 
-                      onChange={e => setProjectState({...projectState, vatNumber: e.target.value})} 
+                      onChange={e => updateProjectState({ vatNumber: e.target.value })} 
                       className="w-full bg-white/5 border-b border-white/10 p-6 text-white outline-none font-light focus:border-white/30 transition-all" 
                     />
                   </div>
@@ -506,7 +515,7 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
                       type="text" 
                       placeholder="Via, Città, CAP" 
                       value={projectState.address || ''} 
-                      onChange={e => setProjectState({...projectState, address: e.target.value})} 
+                      onChange={e => updateProjectState({ address: e.target.value })} 
                       className="w-full bg-white/5 border-b border-white/10 p-6 text-white outline-none font-light focus:border-white/30 transition-all" 
                     />
                   </div>
@@ -572,6 +581,17 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
                     </button>
                   </div>
 
+                  <div className="space-y-3 border border-white/10 bg-white/[0.03] p-5 md:p-6">
+                    <p className="text-[10px] font-black uppercase tracking-[0.28em] text-brand-gold">
+                      Incluso in Fase B
+                    </p>
+                    <h4 className="text-lg font-black text-white">Sito web vetrina del progetto</h4>
+                    <p className="text-xs text-white/65 leading-relaxed max-w-xl">
+                      Parte integrante del percorso Fase B (naming, brand e rendering): landing dedicata
+                      al brand realizzato con gallery, concept e CTA. Nessun costo aggiuntivo sul preventivo.
+                    </p>
+                  </div>
+
                   <div className="space-y-6">
                     <label className="text-[10px] font-black uppercase tracking-[0.4em] text-brand-gold block">
                       Percentuale acconto
@@ -602,6 +622,9 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
                         </div>
                         <span className="text-2xl font-black text-brand-gold">€ {projectState.totalPrice.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                       </div>
+                      <p className="text-[10px] text-white/55 mt-2">
+                        Sito web vetrina incluso in Fase B (non in questa voce di prezzo).
+                      </p>
                       <div className="text-[9px] text-gray-400 mt-2 italic">
                         Risparmio: € {(projectState.totalPrice * 0.5).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (-33%)
                       </div>

@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
-import { AppView, ProjectState, UserRole } from './types';
+import { onAuthStateChanged } from 'firebase/auth';
+import { AppView, CrmSession, ProjectState, UserRole } from './types';
 import Header from './components/Header';
 import Home from './pages/Home';
 import CreateQuote from './pages/CreateQuote';
@@ -9,12 +10,24 @@ import QuotePreview from './pages/QuotePreview';
 import AdminPricing from './pages/AdminPricing';
 import AuthPortal from './pages/AuthPortal';
 import PartnerDashboard from './pages/PartnerDashboard';
-import { supabase, isSupabaseAuthConfigured } from './lib/supabase';
+import InternalPortal from './pages/InternalPortal';
+import { firebaseAuth, isFirebaseAuthConfigured } from './lib/firebase';
+import { readJsonOrThrow } from './lib/api';
+
+function getViewFromLocationHash(hashValue: string): AppView {
+  const normalizedHash = hashValue.replace(/^#/, '');
+  const candidate = normalizedHash.split('#')[0]?.split('?')[0] as AppView;
+  if (Object.values(AppView).includes(candidate)) {
+    return candidate;
+  }
+  return AppView.HOME;
+}
 
 const App: React.FC = () => {
   const [currentView, setCurrentView] = useState<AppView>(AppView.HOME);
   const [userRole, setUserRole] = useState<UserRole>('unknown');
   const [userEmail, setUserEmail] = useState('');
+  const [crmSession, setCrmSession] = useState<CrmSession | null>(null);
   const [projectState, setProjectState] = useState<ProjectState>({
     firstName: '',
     lastName: '',
@@ -28,12 +41,7 @@ const App: React.FC = () => {
 
   useEffect(() => {
     const handleHashChange = () => {
-      const hash = window.location.hash.replace('#', '') as AppView;
-      if (Object.values(AppView).includes(hash)) {
-        setCurrentView(hash);
-      } else {
-        setCurrentView(AppView.HOME);
-      }
+      setCurrentView(getViewFromLocationHash(window.location.hash));
     };
 
     window.addEventListener('hashchange', handleHashChange);
@@ -43,40 +51,54 @@ const App: React.FC = () => {
   }, []);
 
   const refreshSessionAndRole = async () => {
-    if (!supabase || !isSupabaseAuthConfigured) {
+    if (!firebaseAuth || !isFirebaseAuthConfigured) {
       setUserRole('unknown');
       setUserEmail('');
+      setCrmSession(null);
       return;
     }
-    const { data: sessionData } = await supabase.auth.getSession();
-    const user = sessionData.session?.user || null;
+    const user = firebaseAuth.currentUser;
     if (!user) {
+      setCrmSession(null);
       setUserRole('unknown');
       setUserEmail('');
       return;
     }
     setUserEmail(user.email || '');
-    const { data: profileData, error } = await supabase
-      .from('user_profiles')
-      .select('role')
-      .eq('user_id', user.id)
-      .single();
-    if (error || !profileData?.role) {
+    try {
+      const accessToken = await user.getIdToken();
+      setCrmSession({ access_token: accessToken, email: user.email });
+      const response = await fetch('/api/auth/session-role', {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      });
+      const json = await readJsonOrThrow<{
+        ok?: boolean;
+        user?: { email?: string };
+        profile?: { role?: string };
+      }>(response, 'Errore lettura ruolo utente.');
+      if (!json?.ok || !json?.profile?.role) {
+        setUserRole('unknown');
+        return;
+      }
+      setUserEmail(json.user?.email || user.email || '');
+      setUserRole(json.profile.role as UserRole);
+    } catch {
       setUserRole('unknown');
       return;
     }
-    setUserRole(profileData.role as UserRole);
   };
 
   useEffect(() => {
-    void refreshSessionAndRole();
-    if (!supabase) return;
-    const { data } = supabase.auth.onAuthStateChange(() => {
+    void (async () => {
+      await refreshSessionAndRole();
+    })();
+    if (!firebaseAuth) return;
+    const unsubscribe = onAuthStateChanged(firebaseAuth, () => {
       void refreshSessionAndRole();
     });
-    return () => {
-      data.subscription.unsubscribe();
-    };
+    return unsubscribe;
   }, []);
 
   const setView = (view: AppView) => {
@@ -94,6 +116,15 @@ const App: React.FC = () => {
         return <QuotePreview setView={setView} projectState={projectState} setProjectState={setProjectState} />;
       case AppView.SUCCESS:
         return <Success setView={setView} projectState={projectState} setProjectState={setProjectState} />;
+      case AppView.INTERNAL_PORTAL:
+        return (
+          <InternalPortal
+            setView={setView}
+            role={userRole}
+            userEmail={userEmail}
+            crmSession={crmSession}
+          />
+        );
       case AppView.ADMIN_PRICING:
         if (userRole !== 'admin') {
           return (
@@ -101,6 +132,7 @@ const App: React.FC = () => {
               setView={setView}
               role={userRole}
               userEmail={userEmail}
+              crmSession={crmSession}
               onRefreshSession={refreshSessionAndRole}
             />
           );
@@ -112,6 +144,7 @@ const App: React.FC = () => {
             setView={setView}
             role={userRole}
             userEmail={userEmail}
+            crmSession={crmSession}
             onRefreshSession={refreshSessionAndRole}
           />
         );
@@ -124,7 +157,7 @@ const App: React.FC = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#fcfcfc]">
-      <Header currentView={currentView} setView={setView} />
+      <Header currentView={currentView} setView={setView} crmSession={crmSession} />
       <main className="flex-grow">
         {renderView()}
       </main>

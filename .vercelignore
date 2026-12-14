@@ -5,3 +5,7 @@ server/database.json
 server/preventivi
 server/preventivi_export.xlsx
 *.bat
+.tmp-esbuild
+.git
+.firebase-data
+

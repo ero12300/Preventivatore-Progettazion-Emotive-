@@ -31,3 +31,10 @@ client_secret_*.json
 *.sw?
 
 .vercel
+# P0 preventivatore — artefatti locali
+.tmp-esbuild
+.firebase-data
+.env
+.env.*
+!.env.example
+
