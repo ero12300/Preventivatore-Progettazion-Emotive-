@@ -242,6 +242,31 @@ async function runSuite() {
     return json.message;
   });
 
+  await check('upsert Airtable usa gli ID reali (niente "Nome cliente")', async () => {
+    const res = await call('GET', '/api/debug/dry-run-state');
+    const json = expectJson(res, 'dry state');
+    const rec = (json.airtable || []).find(
+      (r) => String(r?.fields?.fldawOi1MllFxB2jE || '').toLowerCase() === 'mario.rossi@example.com'
+    );
+    assert(rec, 'record Airtable dry-run non trovato');
+    const keys = Object.keys(rec.fields);
+    assert(keys.includes('fld8bFitEnTbQO6OY'), 'campo Name (ID) assente');
+    assert(keys.includes('fldawOi1MllFxB2jE'), 'campo Email (ID) assente');
+    assert(keys.includes('fldwaTk94NkH4zaZg'), 'campo Richiesta (ID) assente');
+    assert(!keys.some((k) => /nome cliente/i.test(k)), `mapping obsoleto presente: ${keys.join(',')}`);
+    return keys.join(', ');
+  });
+
+  await check('lead duplicato non crea un secondo record Airtable', async () => {
+    const before = await call('GET', '/api/debug/dry-run-state');
+    const beforeCount = (before.json?.airtable || []).length;
+    await call('POST', '/api/leads/save', { body: leadPayload });
+    const after = await call('GET', '/api/debug/dry-run-state');
+    const afterCount = (after.json?.airtable || []).length;
+    assert(afterCount === beforeCount, `record Airtable ${beforeCount} -> ${afterCount}`);
+    return `${afterCount} record (nessuna duplicazione)`;
+  });
+
   // ---------------------------------------------------------------- email + PDF
   group('relazione concept, PDF ed email');
   await check('POST /api/gmail/send-quote invia email con PDF allegato', async () => {
@@ -320,6 +345,58 @@ async function runSuite() {
     assert(res.status === 200 && json.ok, `status ${res.status}`);
     assert(Array.isArray(json.rules), 'rules non array');
     return `${json.rules.length} fasce`;
+  });
+
+  // ---------------------------------------------------------------- referral / partner
+  group('referral, partner e commissioni');
+  await check('admin crea partner di test (dry-run)', async () => {
+    const res = await call('POST', '/api/admin/partners/upsert', {
+      headers: { 'x-admin-pricing-secret': ADMIN_SECRET },
+      body: { code: 'TESTP0', display_name: 'Partner Test P0', email: 'partner.test@example.com', commission_percent: 5, is_active: true },
+    });
+    const json = expectJson(res, 'partner upsert');
+    assert(res.status === 200 && json.ok, `status ${res.status} ${json.message || ''}`);
+    return `partner ${json.partner?.code}`;
+  });
+
+  await check('admin crea regola referral di test (dry-run)', async () => {
+    const res = await call('POST', '/api/admin/referral-rules/upsert', {
+      headers: { 'x-admin-pricing-secret': ADMIN_SECRET },
+      body: { referral_code: 'TESTP0', reward_type: 'customer_discount', reward_value: 5, is_active: true },
+    });
+    const json = expectJson(res, 'referral upsert');
+    assert(res.status === 200 && json.ok, `status ${res.status} ${json.message || ''}`);
+    return `referral ${json.referral?.referral_code} (${json.referral?.reward_value}%)`;
+  });
+
+  await check('calcolo con referral applica lo sconto', async () => {
+    const res = await call('POST', '/api/pricing/calculate', {
+      body: { squareMeters: 120, referralCode: 'TESTP0' },
+    });
+    const json = expectJson(res, 'calculate referral');
+    assert(res.status === 200 && json.ok, `status ${res.status}`);
+    assert(json.appliedReferralCode === 'TESTP0', `referral riportato: ${json.appliedReferralCode}`);
+    assert(Number(json.finalPriceExVat) === 997.5, `prezzo ${json.finalPriceExVat} (atteso 997,5)`);
+    return `${json.finalPriceExVat} € ex IVA (1050 - 5%)`;
+  });
+
+  for (const url of ['/api/admin/partners', '/api/admin/partner-referrals', '/api/admin/partner-commissions']) {
+    await check(`GET ${url} restituisce JSON protetto`, async () => {
+      const noAuth = await call('GET', url);
+      const noAuthJson = expectJson(noAuth, url + ' non auth');
+      assert(noAuth.status === 401, `status senza secret ${noAuth.status}`);
+      const res = await call('GET', url, { headers: { 'x-admin-pricing-secret': ADMIN_SECRET } });
+      const json = expectJson(res, url);
+      assert(res.status === 200 && json.ok, `status ${res.status} ${json.message || ''}`);
+      return `${Object.keys(json).filter((k) => Array.isArray(json[k])).join(',') || 'json'}`;
+    });
+  }
+
+  await check('GET /api/partner/dashboard senza token → 401 JSON', async () => {
+    const res = await call('GET', '/api/partner/dashboard');
+    const json = expectJson(res, 'partner dashboard');
+    assert(res.status === 401, `status ${res.status}`);
+    return json.message;
   });
 
   // ---------------------------------------------------------------- pdf runtime
