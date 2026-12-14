@@ -93,6 +93,9 @@ function generateQuoteHTML(data, options = {}) {
     projectDescription,
     conceptReport,
     totalPrice = 2490,
+    pricingBaseExVat,
+    appliedDiscountCode,
+    appliedReferralCode,
     depositPercentage = 30,
     depositTotal,
     remainingTotal,
@@ -108,10 +111,10 @@ function generateQuoteHTML(data, options = {}) {
   const canonicalQuote = typeof quoteNumber === 'string' && /^PREV-[0-9]{4}-[0-9]{6}$/.test(quoteNumber) ? quoteNumber : '';
   const quoteId = canonicalQuote || 'In preparazione';
   
-  // Calcola prezzo originale (+50%)
-  const originalPrice = totalPrice * 1.5;
-  const discountAmount = totalPrice * 0.5;
-  const discountPercentage = 33;
+  // A discount is displayed only when confirmed by canonical server pricing.
+  const originalPrice = Number(pricingBaseExVat);
+  const hasActualDiscount = Boolean(appliedDiscountCode || appliedReferralCode) && Number.isFinite(originalPrice) && originalPrice > totalPrice && totalPrice >= 0;
+  const discountPercentage = hasActualDiscount ? ((originalPrice - totalPrice) * 100 / originalPrice).toLocaleString('it-IT', { maximumFractionDigits: 2 }) : '';
   
   // Sezione descrizione progetto (opzionale)
   const projectDescriptionSection = isMeaningfulProjectDescription(projectDescription)
@@ -290,13 +293,13 @@ function generateQuoteHTML(data, options = {}) {
                           </font>
                         </td>
                       </tr>
-                      <tr>
+                      ${hasActualDiscount ? `<tr>
                         <td align="center" style="padding-bottom: 10px;">
                           <table cellpadding="0" cellspacing="0" border="0">
                             <tr>
                               <td>
                                 <font face="Arial, sans-serif" size="4" color="#666666" style="text-decoration: line-through;">
-                                  € ${originalPrice.toLocaleString('it-IT', { minimumFractionDigits: 0 })}
+                                  € ${originalPrice.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                                 </font>
                               </td>
                               <td style="padding-left: 15px;">
@@ -313,7 +316,7 @@ function generateQuoteHTML(data, options = {}) {
                             </tr>
                           </table>
                         </td>
-                      </tr>
+                      </tr>` : ''}
                       <tr>
                         <td align="center" style="padding-bottom: 25px;">
                           <font face="Arial, sans-serif" size="7" color="#d4af37" style="font-weight: bold;">
@@ -332,7 +335,7 @@ function generateQuoteHTML(data, options = {}) {
                           </font>
                           <br>
                           <font face="Arial, sans-serif" size="1" color="#b45309" style="line-height: 1.6;">
-                            Prezzo speciale valido fino al ${new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toLocaleDateString('it-IT')}
+                            Preventivo valido fino al ${new Date(Date.now() + 15 * 24 * 60 * 60 * 1000).toLocaleDateString('it-IT')}
                           </font>
                         </td>
                       </tr>
@@ -826,11 +829,11 @@ function generateQuoteHTML(data, options = {}) {
                 <tr>
                   <td align="center">
                     <font face="Arial, sans-serif" size="2" color="#d4af37" style="font-weight: bold; text-transform: uppercase; letter-spacing: 2px;">
-                      ⏰ Scadenza Offerta Speciale
+                      ⏰ Scadenza Preventivo
                     </font>
                     <br><br>
                     <font face="Arial, sans-serif" size="3" color="#ffffff" style="line-height: 1.7; font-weight: bold;">
-                      Questa offerta scontata è <strong style="color: #d4af37;">valida per 15 giorni</strong> dalla data di ricezione.
+                      Questo preventivo è <strong style="color: #d4af37;">valida per 15 giorni</strong> dalla data di ricezione.
                     </font>
                     <br><br>
                     <font face="Arial, sans-serif" size="2" color="#cccccc" style="line-height: 1.6;">
@@ -838,7 +841,7 @@ function generateQuoteHTML(data, options = {}) {
                     </font>
                     <br>
                     <font face="Arial, sans-serif" size="2" color="#999999" style="line-height: 1.6;">
-                      Dopo questa data, il prezzo tornerà a € ${originalPrice.toLocaleString('it-IT', { minimumFractionDigits: 0 })} + IVA
+                      Dopo questa data, il preventivo dovrà essere riconfermato.
                     </font>
                   </td>
                 </tr>
