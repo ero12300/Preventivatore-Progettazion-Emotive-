@@ -1,6 +1,7 @@
 const path = require('path');
 const express = require('express');
 const Stripe = require('stripe');
+const { quotePaymentReturnUrl, quoteStripeErrorDiagnostic } = require('./stripe-quote-return-url.cjs');
 const dotenv = require('dotenv');
 const Airtable = require('airtable');
 const { cert, getApps, initializeApp } = require('firebase-admin/app');
@@ -34,11 +35,14 @@ const PAYMENT_LINK_VALID_HOURS = 24;
 /** Acconto cliente: fisso protocollo (allineato al preventivatore). */
 const FIXED_CLIENT_DEPOSIT_PERCENT = 30;
 
+const { resolveClientsTarget, encodeClientFields } = require('./airtable-clients-target.cjs');
+
 // Configurazione Airtable
 const AIRTABLE_TOKEN = (process.env.AIRTABLE_TOKEN || '').trim();
 const AIRTABLE_BASE_ID = (process.env.AIRTABLE_BASE_ID || 'appUdRyFNW5MRb2Be').trim();
 const AIRTABLE_CLIENTS_TABLE = (process.env.AIRTABLE_CLIENTS_TABLE || process.env.AIRTABLE_TABLE_NAME || 'Clienti').trim();
-const AIRTABLE_TABLE_NAME = AIRTABLE_CLIENTS_TABLE;
+const airtableClientsTarget = resolveClientsTarget(AIRTABLE_BASE_ID, AIRTABLE_CLIENTS_TABLE);
+const AIRTABLE_TABLE_NAME = airtableClientsTarget?.tableId;
 const FIREBASE_PROJECT_ID = (process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '').trim();
 const FIREBASE_CLIENT_EMAIL = (process.env.FIREBASE_CLIENT_EMAIL || '').trim();
 const FIREBASE_PRIVATE_KEY = (process.env.FIREBASE_PRIVATE_KEY || '').trim().replace(/\\n/g, '\n');
@@ -389,10 +393,10 @@ if (DRY_RUN_MODE) {
 }
 
 let airtableBase = null;
-if (AIRTABLE_TOKEN && AIRTABLE_BASE_ID) {
+if (AIRTABLE_TOKEN && airtableClientsTarget) {
   try {
     Airtable.configure({ apiKey: AIRTABLE_TOKEN });
-    airtableBase = Airtable.base(AIRTABLE_BASE_ID);
+    airtableBase = Airtable.base(airtableClientsTarget.baseId);
     console.log('✅ Airtable configurato correttamente');
   } catch (err) {
     console.warn('⚠️ Errore configurazione Airtable:', err.message);
@@ -573,7 +577,9 @@ async function upsertAirtableClient(data) {
   }
 
   if (!airtableBase) {
-    console.warn('Airtable non configurato, skip salvataggio cliente EMOTIVE');
+    console.warn(airtableClientsTarget
+      ? 'AIRTABLE_CLIENTS_NOT_CONFIGURED: cliente EMOTIVE non sincronizzato'
+      : 'AIRTABLE_CLIENTS_TARGET_UNRECOGNIZED: scrittura bloccata; verificare la destinazione dedicata');
     return null;
   }
 
@@ -587,7 +593,7 @@ async function upsertAirtableClient(data) {
       const existing = await runWithTimeout(
         'Ricerca cliente Airtable',
         () =>
-          airtableBase(AIRTABLE_CLIENTS_TABLE)
+          airtableBase(airtableClientsTarget.tableId)
             .select({
               maxRecords: 1,
               filterByFormula: `LOWER({Email})='${escapeAirtableFormulaValue(email.toLowerCase())}'`,
@@ -606,7 +612,7 @@ async function upsertAirtableClient(data) {
     if (existingRecord) {
       await runWithTimeout(
         'Aggiornamento cliente Airtable',
-        () => airtableBase(AIRTABLE_CLIENTS_TABLE).update([{ id: existingRecord.id, fields }]),
+        () => airtableBase(airtableClientsTarget.tableId).update([{ id: existingRecord.id, fields: encodeClientFields(fields) }]),
         AIRTABLE_REQUEST_TIMEOUT_MS
       );
       console.log(`Cliente aggiornato in Airtable Clienti: ${clientLabel} (${existingRecord.id})`);
@@ -615,7 +621,7 @@ async function upsertAirtableClient(data) {
 
     const created = await runWithTimeout(
       'Creazione cliente Airtable',
-      () => airtableBase(AIRTABLE_CLIENTS_TABLE).create([{ fields }]),
+      () => airtableBase(airtableClientsTarget.tableId).create([{ fields: encodeClientFields(fields) }]),
       AIRTABLE_REQUEST_TIMEOUT_MS
     );
     const recId = created?.[0]?.id || null;
@@ -2539,7 +2545,15 @@ app.post('/api/gmail/send-quote', async (req, res) => {
     } else {
       try {
         const amountCents = Math.round((effectiveDepositTotal || 0) * 100);
-        const appBaseUrl = process.env.APP_BASE_URL || 'http://localhost:3002';
+        const returnTarget = quotePaymentReturnUrl({
+          appBaseUrl: process.env.APP_BASE_URL,
+          vercelEnv: process.env.VERCEL_ENV,
+          nodeEnv: process.env.NODE_ENV,
+          dryRun: DRY_RUN_MODE,
+        });
+        if (returnTarget.ignoredProductionConfig) {
+          console.warn('STRIPE_QUOTE_RETURN_URL_CONFIG_IGNORED: using approved production origin');
+        }
 
         const paymentLink = await runWithTimeout(
           'Creazione payment link Stripe',
@@ -2561,7 +2575,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
               after_completion: {
                 type: 'redirect',
                 redirect: {
-                  url: `${appBaseUrl}/?session_id={CHECKOUT_SESSION_ID}#success`,
+                  url: returnTarget.url,
                 },
               },
               metadata: {
@@ -2576,9 +2590,14 @@ app.post('/api/gmail/send-quote', async (req, res) => {
           STRIPE_OPERATION_TIMEOUT_MS
         );
         stripeUrl = paymentLink.url;
-        console.log(`✅ Link pagamento creato (valido ${PAYMENT_LINK_VALID_HOURS} ore): ${stripeUrl}`);
+        console.log('✅ Link pagamento preventivo creato');
       } catch (stripeErr) {
-        console.warn('⚠️ Impossibile creare Payment Link Stripe, continuo invio senza Stripe:', stripeErr.message);
+        console.warn(
+          stripeErr?.message === 'STRIPE_QUOTE_RETURN_URL_INVALID'
+            ? 'STRIPE_QUOTE_RETURN_URL_INVALID: config rejected, sending quote without Stripe'
+            : 'STRIPE_QUOTE_PAYMENT_LINK_FAILED: sending quote without Stripe',
+          quoteStripeErrorDiagnostic(stripeErr)
+        );
       }
     }
 
@@ -2764,6 +2783,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
 
     // Genera HTML email stile sito web moderno
     const htmlEmail = generateQuoteHTML({
+      quoteNumber,
       clientName: fullName,
       companyName,
       vatNumber,
@@ -2793,6 +2813,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
             'Generazione PDF preventivo',
             () =>
               generateQuotePDF({
+                quoteNumber,
                 clientName: fullName,
                 companyName,
                 vatNumber,
