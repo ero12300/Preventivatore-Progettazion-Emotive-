@@ -7,6 +7,7 @@ const puppeteerCore = require('puppeteer-core');
 const chromium = require('@sparticuz/chromium');
 
 const fixture = {
+  quoteNumber: 'PREV-2026-000001',
   clientName: 'Cliente Dimostrativo',
   companyName: 'Esempio Studio',
   vatNumber: '00000000000',
@@ -86,7 +87,7 @@ async function inspectEmail(html) {
     if(label==='standard') samplePDF=revised;
   }
   // Preview-only artifacts contain explicit fictional data; never generated for production.
-  if(process.env.VERCEL_ENV==='preview' && process.env.VERCEL_GIT_COMMIT_REF==='style/quote-editorial-20261214'){
+  if(process.env.VERCEL_ENV==='preview' && ['style/quote-editorial-20261214','release/emotive-v3-20261215'].includes(process.env.VERCEL_GIT_COMMIT_REF)){
     const dir=path.join(__dirname,'..','public','_style-review');
     fs.mkdirSync(dir,{recursive:true});
     fs.writeFileSync(path.join(dir,'email.html'),email);
