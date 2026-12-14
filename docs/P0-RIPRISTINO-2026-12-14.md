@@ -89,16 +89,15 @@ Nessun invio a clienti e nessun pagamento reale: tutto in `EMOTIVE_DRY_RUN=true`
 
 | Campo | Valore |
 |---|---|
-| Commit | `e7917741dc0713e1cd83eec99c23fda9f7944be1` (branch `main`) |
-| Deployment | `dpl_9crfmEBzc6PfApammH2np5uaBsuC` |
-| URL | `emotive-preventivatore-progettazione-i8joz54k2.vercel.app` |
+| Deployment che serve il dominio | `dpl_39mhhr5Bh4N6d9rShypbibXBZGMc` (commit `2c88dc0`, 14/12/2026 18:11) |
+| Deployment del fix funzionale | `dpl_9crfmEBzc6PfApammH2np5uaBsuC` (commit `e791774`, 14/12/2026 18:05) |
+| Primo deploy corretto (merge PR #3) | `dpl_A6PsTyToaydBC2UER1TPVKa7E5bC` (commit `d95e582`) |
 | Dominio | https://preventivatore.emotivedesign.it |
 | Runtime | Node v24.24.0 (serverless, iad1), funzione 2048 MB / 60 s |
-| Data | 14/12/2026 18:05 (CET) |
+| Precedente rotto (18/11/2026) | `dpl_45K5GgcGGXeecD5ceMXRa2K87str` |
 
-Deploy precedenti utili:
-- `dpl_45K5GgcGGXeecD5ceMXRa2K87str` (18/11/2026) — ultima produzione **rotta**, tenuta come riferimento di rollback solo per il sorgente (non funzionante).
-- `dpl_A6PsTyToaydBC2UER1TPVKa7E5bC` — prima produzione corretta (commit `d95e582`, merge PR #3).
+I commit successivi al fix funzionale sono solo documentazione/script di test: non cambiano
+il comportamento dell'applicazione.
 
 ### Smoke test sul dominio ufficiale
 
