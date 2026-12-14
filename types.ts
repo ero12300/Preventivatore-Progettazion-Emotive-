@@ -41,6 +41,7 @@ export interface ProjectState {
   leadNumber?: string;
   /** ISO timestamp quando email+PDF sono stati inviati al cliente */
   quotePdfSentAt?: string;
+  quoteNumber?: string;
   
   // Stato
   isPaid: boolean;
