@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const {generateFastConcept,fallback,prompt,quality}=require('../server/concept-editorial.cjs');
 const input={clientName:'TEST NOME PRIVATO',businessType:'Profumeria',location:'Messina',squareMeters:65,projectDescription:'Illuminazione, tester e fragranze; email privata test@example.com'};
-const env={HUGGINGFACE_API_TOKEN:'fixture',OPENCODE_API_KEY:'fixture',OPENCODE_MODEL:'fixture-chat'};
+const env={EMOTIVE_CONCEPT_MODE:'providers',EMOTIVE_HF_ENABLED:'1',EMOTIVE_OPENCODE_ENABLED:'1',HUGGINGFACE_API_TOKEN:'fixture',OPENCODE_API_KEY:'fixture',OPENCODE_MODEL:'fixture-chat'};
 const response=(text)=>({ok:true,json:async()=>({choices:[{message:{content:text},finish_reason:'stop'}]})});
 (async()=>{
  const good=fallback(input);
@@ -30,6 +30,8 @@ const response=(text)=>({ok:true,json:async()=>({choices:[{message:{content:text
  assert.equal(slow.source,'fallback-editorial');assert.ok(Date.now()-start<500);
  const missing=await generateFastConcept(input,{env:{},fetcher:async()=>{throw Error('must not fetch')}});
  assert.equal(missing.source,'fallback-editorial');
+ const disabled=await generateFastConcept(input,{env:{...env,EMOTIVE_CONCEPT_MODE:'local'},fetcher:async()=>{throw Error('must not fetch')}});
+ assert.equal(disabled.source,'fallback-editorial');
  const dry=await generateFastConcept(input,{env,dryRun:true,fetcher:async()=>{throw Error('must not fetch')}});
  assert.equal(dry.source,'fallback-dry-run');
  console.log('PASS concept: 7 sector profiles, privacy, output quality, provider chain, timeout and offline fallback (mock inference)');
