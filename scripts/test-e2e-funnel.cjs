@@ -15,6 +15,14 @@ const ROOT = path.resolve(__dirname, '..');
 const puppeteer = require(path.join(ROOT, 'node_modules', 'puppeteer'));
 
 const BASE = process.argv[2] || 'http://127.0.0.1:3000';
+const TEST_EMAIL = process.env.P0_TEST_EMAIL || 'mario.rossi@example.com';
+const TEST_FIRST = process.env.P0_TEST_FIRST_NAME || 'Mario';
+const TEST_LAST = process.env.P0_TEST_LAST_NAME || 'Rossi';
+// Codice sconto usato nel collaudo e prezzo atteso.
+// In produzione si usa un codice inesistente: verifica che NON venga applicato
+// alcuno sconto (nessuna scrittura su dati di pricing reali).
+const DISCOUNT_CODE = process.env.P0_E2E_DISCOUNT_CODE ?? 'SAVE10';
+const EXPECTED_PRICE = Number(process.env.P0_E2E_EXPECTED_PRICE || 945);
 const results = [];
 let group = '';
 
@@ -105,40 +113,40 @@ async function runFlow(page, label) {
     return 'Messina, 120 mq';
   });
 
-  await check('codice sconto applicato nel calcolo', async () => {
-    await typeInto(page, 'Codice sconto', 'SAVE10');
+  await check('codice sconto inserito e calcolo completato', async () => {
+    if (DISCOUNT_CODE) await typeInto(page, 'Codice sconto', DISCOUNT_CODE);
     await clickByText(page, 'Prosegui - Dati Cliente');
     await page.waitForSelector('input[placeholder="Mario"]', { timeout: 30000 });
-    return 'passo 2 raggiunto con SAVE10';
+    return `passo 2 raggiunto${DISCOUNT_CODE ? ' con ' + DISCOUNT_CODE : ''}`;
   });
 
   await check('dati cliente compilabili', async () => {
-    await typeInto(page, 'Mario', 'Mario');
-    await typeInto(page, 'Rossi', 'Rossi');
-    await typeInto(page, 'mario.rossi@email.com', 'mario.rossi@example.com');
+    await typeInto(page, 'Mario', TEST_FIRST);
+    await typeInto(page, 'Rossi', TEST_LAST);
+    await typeInto(page, 'mario.rossi@email.com', TEST_EMAIL);
     await typeInto(page, '+39 123 456 7890', '3331112222');
-    await typeInto(page, 'Nome Azienda S.r.l.', 'Rossi Srl');
+    await typeInto(page, 'Nome Azienda S.r.l.', `${TEST_LAST} Srl`);
     await typeInto(page, '12345678901', '01234567890');
     await typeInto(page, 'Via, Città, CAP', 'Via Roma 1, Messina');
     return 'dati cliente inseriti';
   });
 
-  await check('calcolo prezzo con sconto (120 mq = 945 €)', async () => {
+  await check(`calcolo prezzo da metratura (atteso ${EXPECTED_PRICE} €)`, async () => {
     await clickByText(page, 'Prosegui - Prezzo');
     await page.waitForSelector('input[placeholder="990.00"]', { timeout: 20000 });
     const value = await page.$eval('input[placeholder="990.00"]', (el) => el.value);
-    assert(Number(value) === 945, `prezzo mostrato ${value} (atteso 945)`);
+    assert(Number(value) === EXPECTED_PRICE, `prezzo mostrato ${value} (atteso ${EXPECTED_PRICE})`);
     return `${value} € ex IVA`;
   });
 
   await check('acconto 30% + IVA coerente', async () => {
     const body = await page.$eval('body', (el) => el.innerText);
-    // acconto = 945 * 30% * 1.22 = 345,87 € (mostrato in formato italiano)
-    assert(/345,87/.test(body), 'acconto 345,87 € non mostrato');
+    const deposit = (EXPECTED_PRICE * 0.3 * 1.22).toFixed(2).replace('.', ',');
+    assert(body.includes(deposit), `acconto ${deposit} € non mostrato`);
     assert(/acconto\s*\(30%/i.test(body), 'percentuale acconto non mostrata');
     const risparmio = await page.evaluate(() => /risparmio/i.test(document.body.innerText));
     assert(risparmio, 'riepilogo prezzi non coerente');
-    return 'acconto 345,87 € IVA incl.';
+    return `acconto ${deposit} € IVA incl.`;
   });
 
   await check('generazione preventivo e salvataggio lead', async () => {

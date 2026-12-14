@@ -2442,6 +2442,13 @@ app.get('/api/stripe/session-status', async (req, res) => {
     });
   } catch (err) {
     console.error(err);
+    const stripeCode = err?.code || err?.raw?.code;
+    if (stripeCode === 'resource_missing' || err?.statusCode === 404) {
+      return res.status(404).json({
+        ok: false,
+        message: 'Sessione di pagamento non trovata o scaduta. Verifica il link ricevuto via email.',
+      });
+    }
     res.status(500).json({ ok: false, message: 'Errore verifica sessione Stripe.' });
   }
 });

@@ -22,6 +22,7 @@ function arg(name, fallback = '') {
 
 const BASE = (arg('base-url') || process.env.P0_BASE_URL || '').replace(/\/$/, '');
 const FULL = process.argv.includes('--full');
+const SKIP_STRIPE = process.argv.includes('--skip-stripe');
 const SECRET = process.env.P0_ADMIN_SECRET || '';
 const TEST_EMAIL = process.env.P0_TEST_EMAIL || 'amm.emotivegroup@gmail.com';
 
@@ -220,7 +221,10 @@ function expectJson(res, label) {
       return `preventivo ${json.quoteNumber}, concept ${json.conceptVariant}, PDF allegato, inviato a ${TEST_EMAIL}`;
     });
 
-    await check('POST /api/stripe/create-checkout-session (solo creazione)', async () => {
+    if (SKIP_STRIPE) {
+      console.log('  SKIP  Stripe checkout (--skip-stripe: nessuna sessione creata)');
+    } else {
+      await check('POST /api/stripe/create-checkout-session (solo creazione)', async () => {
       const res = await call('POST', '/api/stripe/create-checkout-session', {
         body: {
           firstName: 'TEST P0',
@@ -239,6 +243,7 @@ function expectJson(res, label) {
       const mode = /cs_live_|buy\.stripe\.com/.test(json.url) ? 'LIVE' : 'test';
       return `sessione creata (${mode}), nessun pagamento eseguito — ${String(json.url).slice(0, 48)}…`;
     });
+    }
   }
 
   const failed = results.filter((r) => !r.ok);
