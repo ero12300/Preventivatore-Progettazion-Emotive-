@@ -57,7 +57,7 @@ function providers(env){
  const hf=String(env.HUGGINGFACE_API_TOKEN||env.HF_API_TOKEN||env.HF_TOKEN||'').trim();
  const oc=String(env.OPENCODE_API_KEY||env.OPENCODE_CONSOLE_API_KEY||'').trim();
  const hm=String(env.HUGGINGFACE_MODEL||'meta-llama/Llama-3.1-8B-Instruct:fastest').trim(),om=String(env.OPENCODE_MODEL||'').trim();
- return [...(hf&&hm?[{name:'huggingface-live',url:'https://router.huggingface.co/v1/chat/completions',key:hf,model:hm}]:[]),...(oc&&om?[{name:'opencode-live',url:'https://opencode.ai/inference/openai/v1/chat/completions',key:oc,model:om}]:[])];
+ return [...(hf&&hm&&env.EMOTIVE_HF_ENABLED==='1'?[{name:'huggingface-live',url:'https://router.huggingface.co/v1/chat/completions',key:hf,model:hm}]:[]),...(oc&&om&&env.EMOTIVE_OPENCODE_ENABLED==='1'?[{name:'opencode-live',url:'https://opencode.ai/inference/openai/v1/chat/completions',key:oc,model:om}]:[])];
 }
 async function requestProvider(p,input,ms,fetcher){
  const controller=new AbortController();let timer;
@@ -72,7 +72,8 @@ async function requestProvider(p,input,ms,fetcher){
 }
 async function generateFastConcept(input,{env=process.env,fetcher=fetch,budgetMs=4500,dryRun=false}={}){
  const reserve={text:escapeHTML(fallback(input)),source:dryRun?'fallback-dry-run':'fallback-editorial'};
- if(dryRun||env.EMOTIVE_CONCEPT_MODE==='local')return reserve;
+ // External inference must be enabled deliberately after verifying quota and cost.
+ if(dryRun||env.EMOTIVE_CONCEPT_MODE!=='providers')return reserve;
  const list=providers(env),deadline=Date.now()+Math.min(4500,Math.max(1,Number(budgetMs)||4500));
  for(let i=0;i<list.length;i++){
   const remaining=deadline-Date.now();if(remaining<=0)break;
