@@ -85,5 +85,67 @@ Nessun invio a clienti e nessun pagamento reale: tutto in `EMOTIVE_DRY_RUN=true`
 
 ## 4. Pubblicazione e verifica post-deploy
 
-Vedi sezione "Evidenze" aggiornata dopo il deploy di produzione (commit, deployment id,
-esiti smoke test sul dominio ufficiale).
+### Deploy di produzione
+
+| Campo | Valore |
+|---|---|
+| Commit | `e7917741dc0713e1cd83eec99c23fda9f7944be1` (branch `main`) |
+| Deployment | `dpl_9crfmEBzc6PfApammH2np5uaBsuC` |
+| URL | `emotive-preventivatore-progettazione-i8joz54k2.vercel.app` |
+| Dominio | https://preventivatore.emotivedesign.it |
+| Runtime | Node v24.24.0 (serverless, iad1), funzione 2048 MB / 60 s |
+| Data | 14/12/2026 18:05 (CET) |
+
+Deploy precedenti utili:
+- `dpl_45K5GgcGGXeecD5ceMXRa2K87str` (18/11/2026) — ultima produzione **rotta**, tenuta come riferimento di rollback solo per il sorgente (non funzionante).
+- `dpl_A6PsTyToaydBC2UER1TPVKa7E5bC` — prima produzione corretta (commit `d95e582`, merge PR #3).
+
+### Smoke test sul dominio ufficiale
+
+`node scripts/smoke-environment.cjs --base-url https://preventivatore.emotivedesign.it`
+
+**Read-only — 11/11 PASS**
+
+| Verifica | Esito |
+|---|---|
+| Home HTML | 200, 627 ms |
+| `GET /api/health` | 200 JSON `{ok:true}` |
+| `GET /api/pricing/rules` | 200 JSON, **7 fasce reali** da Firebase (`fallback=false`) |
+| `POST /api/pricing/calculate` 120 mq | 200, **1050 € ex IVA** (fascia 100-149) |
+| `POST /api/pricing/calculate` 0 mq | 400 JSON (non HTML) |
+| `GET /api/projects/showcase` | 200 JSON, **9 progetti** (Firebase) |
+| `/api/rotta-inesistente` | 404 JSON `not_found` |
+| `/api/admin/pricing/rules` senza secret | 401 JSON |
+| Self-test PDF nel runtime | **218 KB**, 3.9 s, Chromium `@sparticuz` OK |
+| Self-test Firebase (write→read→delete su `p0_selftest`) | OK, nessun residuo |
+| Regole pricing da DB reale (admin) | 7 fasce |
+
+**Full — 13/13 PASS** (dati di collaudo, casella interna `amm.emotivegroup@gmail.com`)
+
+| Verifica | Esito |
+|---|---|
+| `POST /api/leads/save` | 200, `LEAD-2026-220284`, bridge CRM ok |
+| `POST /api/gmail/send-quote` | 200, `PREV-2026-224425`, concept `premium_b`, **PDF allegato**, inviata alla casella interna |
+| Stripe | sessione **non** creata (`--skip-stripe`): in Vercel esiste solo chiave `sk_live_*`, quindi nessun addebito e nessun oggetto live aggiuntivo |
+
+### Collaudo browser sul dominio ufficiale
+
+`node scripts/test-e2e-funnel.cjs https://preventivatore.emotivedesign.it` → **26/26 PASS**
+
+- Desktop 1440×900: home → tipologia attività → 120 mq → calcolo 1050 € → dati cliente →
+  anteprima → email+PDF → nessun overflow, 0 errori API.
+- Smartphone 390×844 (iPhone 14, touch): stesso percorso, **26/26 PASS**, nessun overflow.
+- Stripe: CTA presente e **mai cliccata** (nessun pagamento).
+
+### Note operative
+
+- Stripe: in `preview` e `production` è configurata **solo** la chiave live. La modalità test
+  è verificata in locale (dry-run, 26 test API) e la creazione sessione è stata provata su
+  preview senza completare alcun pagamento. Per collaudi Stripe in test mode serve una chiave
+  `sk_test_*` dedicata.
+- Ambiente preview allineato alla produzione per Firebase/Airtable/Gmail (env sincronizzate),
+  così i preview testano lo stesso stack del dominio.
+- Dati di collaudo creati in produzione: lead `TEST P0 — NON CONTATTARE` (nome/azienda parlanti)
+  e email di preventivo solo verso la casella interna. Nessun contatto a clienti.
+- Rollback: `vercel rollback` al deployment precedente oppure revert del merge `d95e582`/`e791774`.
+
