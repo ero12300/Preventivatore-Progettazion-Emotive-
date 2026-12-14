@@ -1,0 +1,480 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+
+export type ShowcaseImage = {
+  url: string;
+  fullUrl?: string;
+  filename?: string | null;
+  type?: string | null;
+  isVideo?: boolean;
+};
+
+export type ShowcaseProject = {
+  id: string;
+  name: string;
+  subtitle?: string;
+  category?: string;
+  description?: string;
+  imageUrl?: string | null;
+  images?: ShowcaseImage[];
+  videoUrl?: string | null;
+  status?: string | null;
+  typology?: string[];
+  socialUrl?: string | null;
+};
+
+function toEmbedVideoUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const url = String(raw).trim();
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    if (u.hostname.includes('youtube.com')) {
+      const id = u.searchParams.get('v');
+      if (id) return `https://www.youtube.com/embed/${id}`;
+      if (u.pathname.startsWith('/embed/')) return url;
+    }
+    if (u.hostname === 'youtu.be') {
+      const id = u.pathname.replace('/', '');
+      if (id) return `https://www.youtube.com/embed/${id}`;
+    }
+    if (u.hostname.includes('vimeo.com')) {
+      const id = u.pathname.split('/').filter(Boolean).pop();
+      if (id && /^\d+$/.test(id)) return `https://player.vimeo.com/video/${id}`;
+    }
+  } catch {
+    /* plain attachment / file url */
+  }
+  return url;
+}
+
+function projectGallery(project: ShowcaseProject | null): ShowcaseImage[] {
+  if (!project) return [];
+  if (Array.isArray(project.images) && project.images.length > 0) return project.images;
+  if (project.imageUrl) return [{ url: project.imageUrl, fullUrl: project.imageUrl }];
+  return [];
+}
+
+const ProjectShowcase: React.FC = () => {
+  const [projects, setProjects] = useState<ShowcaseProject[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [galleryIndex, setGalleryIndex] = useState(0);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [portalReady, setPortalReady] = useState(false);
+
+  useEffect(() => {
+    setPortalReady(true);
+  }, []);
+
+  const fetchProjects = useCallback(async (opts?: { quiet?: boolean }) => {
+    if (!opts?.quiet) {
+      setLoading(true);
+      setError(null);
+    }
+    try {
+      const res = await fetch(`/api/projects/showcase?t=${Date.now()}`, { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.message || 'Impossibile caricare la vetrina.');
+      }
+      const list: ShowcaseProject[] = Array.isArray(data.projects) ? data.projects : [];
+      setProjects(list);
+      setActiveId((prev) => {
+        if (prev && list.some((p) => p.id === prev)) return prev;
+        return list[0]?.id || null;
+      });
+      return list;
+    } catch (e) {
+      if (!opts?.quiet) {
+        setError(e instanceof Error ? e.message : 'Errore caricamento vetrina.');
+      }
+      return null;
+    } finally {
+      if (!opts?.quiet) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchProjects();
+  }, [fetchProjects]);
+
+  useEffect(() => {
+    if (!detailId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDetailId(null);
+      if (e.key === 'ArrowRight') setGalleryIndex((i) => i + 1);
+      if (e.key === 'ArrowLeft') setGalleryIndex((i) => i - 1);
+    };
+    window.addEventListener('keydown', onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [detailId]);
+
+  /** Apri subito con dati già in memoria; refetch Airtable in background. */
+  const openDetail = (id: string) => {
+    setDetailId(id);
+    setGalleryIndex(0);
+    setActiveId(id);
+    setDetailLoading(true);
+    void fetchProjects({ quiet: true }).finally(() => setDetailLoading(false));
+  };
+
+  const closeDetail = () => setDetailId(null);
+
+  const active = projects.find((p) => p.id === activeId) || projects[0] || null;
+  const detail = projects.find((p) => p.id === detailId) || null;
+  const gallery = projectGallery(detail);
+  const safeGalleryIndex = gallery.length
+    ? ((galleryIndex % gallery.length) + gallery.length) % gallery.length
+    : 0;
+  const currentImage = gallery[safeGalleryIndex] || null;
+  const videoEmbed = toEmbedVideoUrl(detail?.videoUrl || null);
+  const isDirectVideo =
+    !!detail?.videoUrl &&
+    (/\.(mp4|webm|mov|m4v)(\?|$)/i.test(detail.videoUrl) ||
+      String(detail.videoUrl).startsWith('https://dl.airtable.com') ||
+      String(detail.videoUrl).includes('airtableusercontent'));
+
+  const modal =
+    portalReady && detail
+      ? createPortal(
+          <div
+            className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center bg-black/90 p-0 sm:p-6"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="showcase-detail-title"
+            onClick={closeDetail}
+          >
+            <div
+              className="relative flex max-h-[100dvh] sm:max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden border border-white/10 bg-[#0b0b0b] shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-4 border-b border-white/10 px-5 py-4 md:px-8">
+                <div className="min-w-0 space-y-1">
+                  <p className="text-[9px] font-black uppercase tracking-[0.28em] text-brand-gold">
+                    Concept Emotive
+                    {detailLoading ? ' · aggiornamento…' : ''}
+                  </p>
+                  <h3
+                    id="showcase-detail-title"
+                    className="serif truncate text-2xl md:text-4xl font-black italic text-white"
+                  >
+                    {detail.name}
+                  </h3>
+                  {(detail.subtitle || detail.category) && (
+                    <p className="truncate text-xs uppercase tracking-[0.16em] text-white/55">
+                      {[detail.subtitle, detail.category].filter(Boolean).join(' · ')}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={closeDetail}
+                  className="shrink-0 border border-white/20 px-3 py-2 text-[9px] font-black uppercase tracking-[0.2em] text-white/70 hover:border-brand-gold/50 hover:text-brand-gold"
+                  aria-label="Chiudi"
+                >
+                  Chiudi
+                </button>
+              </div>
+
+              <div className="grid flex-1 overflow-y-auto lg:grid-cols-[1.2fr_0.8fr]">
+                <div className="space-y-3 bg-black p-4 md:p-6">
+                  <div className="relative aspect-[4/3] overflow-hidden border border-white/10 bg-[#111]">
+                    {currentImage ? (
+                      currentImage.isVideo ? (
+                        <video
+                          key={currentImage.fullUrl || currentImage.url}
+                          src={currentImage.fullUrl || currentImage.url}
+                          controls
+                          className="h-full w-full object-contain"
+                        />
+                      ) : (
+                        <img
+                          key={currentImage.url}
+                          src={currentImage.fullUrl || currentImage.url}
+                          alt={`${detail.name} — foto ${safeGalleryIndex + 1}`}
+                          className="h-full w-full object-contain"
+                        />
+                      )
+                    ) : (
+                      <div className="flex h-full items-center justify-center text-sm text-white/40">
+                        Nessuna immagine
+                      </div>
+                    )}
+                    {gallery.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          className="absolute left-2 top-1/2 -translate-y-1/2 border border-white/20 bg-black/60 px-3 py-2 text-white hover:border-brand-gold/50"
+                          onClick={() =>
+                            setGalleryIndex((i) => (i - 1 + gallery.length) % gallery.length)
+                          }
+                          aria-label="Foto precedente"
+                        >
+                          ‹
+                        </button>
+                        <button
+                          type="button"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 border border-white/20 bg-black/60 px-3 py-2 text-white hover:border-brand-gold/50"
+                          onClick={() => setGalleryIndex((i) => (i + 1) % gallery.length)}
+                          aria-label="Foto successiva"
+                        >
+                          ›
+                        </button>
+                        <p className="absolute bottom-2 right-2 bg-black/70 px-2 py-1 text-[10px] uppercase tracking-wider text-white/70">
+                          {safeGalleryIndex + 1} / {gallery.length}
+                        </p>
+                      </>
+                    )}
+                  </div>
+
+                  {gallery.length > 1 && (
+                    <div className="flex gap-2 overflow-x-auto pb-1">
+                      {gallery.map((img, idx) => (
+                        <button
+                          key={`${img.url}-${idx}`}
+                          type="button"
+                          onClick={() => setGalleryIndex(idx)}
+                          className={`h-16 w-16 shrink-0 overflow-hidden border ${
+                            idx === safeGalleryIndex
+                              ? 'border-brand-gold'
+                              : 'border-white/15 opacity-70 hover:opacity-100'
+                          }`}
+                        >
+                          {img.isVideo ? (
+                            <div className="flex h-full w-full items-center justify-center bg-[#1a1a1a] text-[9px] text-brand-gold">
+                              VIDEO
+                            </div>
+                          ) : (
+                            <img src={img.url} alt="" className="h-full w-full object-cover" />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-5 border-t border-white/10 p-5 md:border-t-0 md:border-l md:p-8">
+                  {Array.isArray(detail.typology) && detail.typology.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {detail.typology.map((t) => (
+                        <span
+                          key={t}
+                          className="border border-brand-gold/30 px-2 py-1 text-[9px] font-black uppercase tracking-[0.16em] text-brand-gold/90"
+                        >
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {detail.description && (
+                    <p className="text-sm md:text-base leading-relaxed text-white/75">
+                      {detail.description}
+                    </p>
+                  )}
+
+                  {videoEmbed && (
+                    <div className="space-y-2">
+                      <p className="text-[9px] font-black uppercase tracking-[0.24em] text-white/40">
+                        Video
+                      </p>
+                      {isDirectVideo ? (
+                        <video
+                          src={detail.videoUrl!}
+                          controls
+                          className="w-full border border-white/10"
+                        />
+                      ) : videoEmbed.includes('youtube.com/embed') ||
+                        videoEmbed.includes('player.vimeo.com') ? (
+                        <div className="aspect-video overflow-hidden border border-white/10">
+                          <iframe
+                            title={`Video ${detail.name}`}
+                            src={videoEmbed}
+                            className="h-full w-full"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                            allowFullScreen
+                          />
+                        </div>
+                      ) : (
+                        <a
+                          href={detail.videoUrl!}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex text-[10px] font-black uppercase tracking-[0.2em] text-brand-gold underline underline-offset-4"
+                        >
+                          Apri video
+                        </a>
+                      )}
+                    </div>
+                  )}
+
+                  {detail.socialUrl && (
+                    <a
+                      href={detail.socialUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex text-[10px] font-black uppercase tracking-[0.24em] text-white/80 underline decoration-brand-gold/50 underline-offset-4 hover:text-brand-gold"
+                    >
+                      Apri riferimento
+                    </a>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
+
+  return (
+    <section id="vetrina-progetti" className="relative overflow-hidden bg-[#050505] px-4 sm:px-6 py-20 md:py-32">
+      <div className="pointer-events-none absolute inset-0">
+        <div className="absolute -left-24 top-10 h-72 w-72 rounded-full bg-brand-gold/10 blur-3xl" />
+        <div className="absolute right-0 bottom-0 h-96 w-96 rounded-full bg-[#c5a059]/5 blur-3xl" />
+        <div
+          className="absolute inset-0 opacity-[0.07]"
+          style={{
+            backgroundImage:
+              'linear-gradient(rgba(197,160,89,0.35) 1px, transparent 1px), linear-gradient(90deg, rgba(197,160,89,0.25) 1px, transparent 1px)',
+            backgroundSize: '48px 48px',
+          }}
+        />
+      </div>
+
+      <div className="relative z-10 mx-auto max-w-7xl">
+        <div className="mb-10 md:mb-16 max-w-3xl space-y-4">
+          <p className="text-[10px] font-black uppercase tracking-[0.32em] text-brand-gold">Vetrina progetti</p>
+          <h2 className="serif text-3xl sm:text-5xl md:text-6xl font-black italic leading-tight text-white tracking-tight">
+            Brand realizzati. <span className="text-brand-gold">Atmosfere che restano.</span>
+          </h2>
+          <p className="text-sm md:text-lg text-white/70 leading-relaxed max-w-2xl">
+            Una selezione live dei concept Emotive disponibili: clicca un format per aprire galleria
+            foto e scheda completa.
+          </p>
+        </div>
+
+        {loading && (
+          <p className="text-sm text-white/50 uppercase tracking-[0.2em]">Caricamento progetti...</p>
+        )}
+        {error && !loading && (
+          <p className="rounded border border-red-500/30 bg-red-950/40 px-4 py-3 text-sm text-red-200">
+            {error}
+          </p>
+        )}
+
+        {!loading && !error && projects.length === 0 && (
+          <p className="text-sm text-white/50">Nessun progetto disponibile in vetrina al momento.</p>
+        )}
+
+        {!loading && projects.length > 0 && (
+          <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr]">
+            <article
+              className="group relative min-h-[420px] overflow-hidden border border-white/10 bg-[#0c0c0c] cursor-pointer"
+              onClick={() => {
+                if (active) openDetail(active.id);
+              }}
+              onKeyDown={(e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && active) {
+                  e.preventDefault();
+                  openDetail(active.id);
+                }
+              }}
+              role="button"
+              tabIndex={0}
+              aria-label={active ? `Apri dettaglio ${active.name}` : 'Apri dettaglio'}
+            >
+              {active?.imageUrl ? (
+                <img
+                  src={active.imageUrl}
+                  alt={active.name}
+                  className="absolute inset-0 h-full w-full object-cover opacity-80 transition duration-700 group-hover:scale-[1.03]"
+                />
+              ) : (
+                <div className="absolute inset-0 bg-gradient-to-br from-[#1a1510] via-[#0a0a0a] to-[#2a2116]" />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-t from-black via-black/55 to-transparent" />
+              <div className="relative z-10 flex h-full min-h-[420px] flex-col justify-end p-6 md:p-10 space-y-4">
+                {active?.status && (
+                  <span className="inline-flex w-fit border border-brand-gold/40 bg-black/50 px-3 py-1 text-[9px] font-black uppercase tracking-[0.28em] text-brand-gold">
+                    {active.status}
+                  </span>
+                )}
+                <h3 className="serif text-3xl md:text-5xl font-black italic text-white leading-none">
+                  {active?.name}
+                </h3>
+                {active?.subtitle && (
+                  <p className="text-sm md:text-base font-medium uppercase tracking-[0.18em] text-brand-gold/90">
+                    {active.subtitle}
+                  </p>
+                )}
+                {active?.description && (
+                  <p className="max-w-2xl text-sm md:text-base text-white/75 leading-relaxed line-clamp-4">
+                    {active.description}
+                  </p>
+                )}
+                <span className="inline-flex w-fit text-[10px] font-black uppercase tracking-[0.24em] text-brand-gold">
+                  Apri galleria →
+                </span>
+              </div>
+            </article>
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 content-start max-h-[640px] overflow-y-auto pr-1">
+              {projects.map((project) => {
+                const selected = project.id === active?.id;
+                return (
+                  <button
+                    key={project.id}
+                    type="button"
+                    onClick={() => openDetail(project.id)}
+                    className={`text-left border p-4 transition ${
+                      selected
+                        ? 'border-brand-gold bg-brand-gold/10'
+                        : 'border-white/10 bg-white/[0.03] hover:border-brand-gold/40 hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    <div className="flex gap-3">
+                      <div className="h-16 w-16 shrink-0 overflow-hidden border border-white/10 bg-black">
+                        {project.imageUrl ? (
+                          <img
+                            src={project.imageUrl}
+                            alt=""
+                            className="h-full w-full object-cover grayscale-[30%]"
+                          />
+                        ) : (
+                          <div className="h-full w-full bg-gradient-to-br from-[#2a2116] to-black" />
+                        )}
+                      </div>
+                      <div className="min-w-0 space-y-1">
+                        <p className="truncate text-sm font-black text-white">{project.name}</p>
+                        {project.subtitle && (
+                          <p className="truncate text-[11px] uppercase tracking-[0.14em] text-brand-gold/80">
+                            {project.subtitle}
+                          </p>
+                        )}
+                        {Array.isArray(project.typology) && project.typology.length > 0 && (
+                          <p className="truncate text-[10px] text-white/45">{project.typology.join(' · ')}</p>
+                        )}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {modal}
+    </section>
+  );
+};
+
+export default ProjectShowcase;

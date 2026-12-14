@@ -6,20 +6,41 @@
   "scripts": {
     "dev:client": "node ./node_modules/vite/bin/vite.js",
     "dev:server": "node ./server/index.cjs",
+    "vercel:sync-preview": "node ./scripts/sync-vercel-preview-env.cjs",
     "gmail:auth": "node ./server/gmail-auth.cjs",
     "dev": "concurrently -k -n server,client -c green,cyan \"npm run dev:server\" \"npm run dev:client\"",
     "build": "node --max-old-space-size=4096 ./node_modules/vite/bin/vite.js build",
     "preview": "node ./node_modules/vite/bin/vite.js preview",
+    "setup:firebase-local": "node ./scripts/setup-firebase-local.cjs",
+    "firebase:emulators": "firebase emulators:start --project demo-emotive-firebase --import .firebase-data --export-on-exit .firebase-data",
+    "firebase:seed": "node ./scripts/seed-firebase-local.cjs",
+    "dev:firebase": "concurrently -k -n emulators,server,client,crm -c magenta,green,cyan,blue \"npm run firebase:emulators\" \"npm run dev:server\" \"npm run dev:client\" \"npm --prefix crm-next run dev\"",
     "check:env": "node ./scripts/check-required-env.cjs",
+    "test:dry-run-http": "node ./scripts/test-dry-run-http.cjs",
+    "test:airtable-backfill": "node ./scripts/test-airtable-operational-backfill.cjs",
+    "test:operational-stack": "node ./scripts/test-full-operational-stack.cjs",
+    "test:sofia-final-package": "node ./scripts/test-sofia-final-package.cjs",
+    "backfill:airtable-operational": "node ./scripts/run-airtable-operational-backfill.cjs",
+    "test:eros-crm-emails": "npm --prefix crm-next test -- --run src/lib/server/eros-client-email-journey.test.ts",
+    "smoke:crm": "node ./scripts/crm-health-smoke.cjs",
+    "test:eros-full-stack": "npm run test:dry-run-http && npm run test:eros-crm-emails",
+    "test:flow": "npm run test:dry-run-http && npm --prefix crm-next test && npm --prefix crm-next run build",
     "test:send-email": "node ./scripts/send-test-quote-email.cjs",
-    "ship": "node ./scripts/ship.cjs"
+    "test:new-client-crm-email": "node ./scripts/test-new-client-crm-email.cjs",
+    "ship": "node ./scripts/ship.cjs",
+    "test:firebase-crm-flow": "node ./scripts/run-firebase-crm-live-flow.cjs",
+    "test:p0-api": "node ./scripts/test-p0-api-suite.cjs",
+    "test:p0-pdf": "node ./scripts/test-pdf-generation.cjs",
+    "test:p0-e2e": "node ./scripts/test-e2e-funnel.cjs",
+    "test:p0": "npm run test:p0-api && npm run test:p0-pdf"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.56.1",
     "@sparticuz/chromium": "^143.0.4",
     "airtable": "^0.12.2",
     "dotenv": "^17.2.3",
     "express": "^5.2.1",
+    "firebase": "^12.15.0",
+    "firebase-admin": "13.10.0",
     "googleapis": "^170.1.0",
     "puppeteer": "^24.36.0",
     "puppeteer-core": "^24.40.0",
@@ -31,7 +52,15 @@
     "@types/node": "^22.14.0",
     "@vitejs/plugin-react": "^5.0.0",
     "concurrently": "^9.2.1",
+    "firebase-tools": "^15.22.4",
     "typescript": "~5.8.2",
     "vite": "^6.2.0"
+  },
+  "overrides": {
+    "jwks-rsa": "3.2.2",
+    "jose": "4.15.7"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }

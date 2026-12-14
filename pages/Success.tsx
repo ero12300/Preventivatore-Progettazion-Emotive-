@@ -1,6 +1,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { AppView, ProjectState } from '../types';
+import { readJsonOrThrow } from '../lib/api';
 
 interface SuccessProps {
   setView: (view: AppView) => void;
@@ -21,10 +22,9 @@ const Success: React.FC<SuccessProps> = ({ setView, projectState, setProjectStat
     setVerifyError(null);
 
     fetch(`/api/stripe/session-status?session_id=${encodeURIComponent(sessionId)}`)
-      .then(async (r) => {
-        if (!r.ok) throw new Error(await r.text());
-        return r.json() as Promise<{ payment_status?: string }>;
-      })
+      .then((r) =>
+        readJsonOrThrow<{ payment_status?: string }>(r, 'Errore verifica pagamento Stripe.')
+      )
       .then((data) => {
         if (cancelled) return;
         if (data.payment_status === 'paid') {
@@ -58,7 +58,7 @@ const Success: React.FC<SuccessProps> = ({ setView, projectState, setProjectStat
           </div>
           <h1 className="text-6xl md:text-8xl font-black serif italic text-brand-dark tracking-tighter">Incarico Attivato.</h1>
           <p className="text-2xl text-gray-500 font-light max-w-2xl mx-auto leading-relaxed italic">
-            Acconto ricevuto. Il protocollo <span className="text-brand-dark font-medium underline decoration-brand-gold">EMOTIVE</span> di Eros Boncordo è ora ufficialmente al tuo servizio.
+            Acconto ricevuto. Il protocollo <span className="text-brand-dark font-medium underline decoration-brand-gold">EMOTIVE</span> è ora ufficialmente al tuo servizio.
           </p>
         </div>
 
@@ -85,8 +85,8 @@ const Success: React.FC<SuccessProps> = ({ setView, projectState, setProjectStat
             <div className="flex gap-8 items-start">
               <div className="w-12 h-12 bg-brand-dark text-brand-gold flex items-center justify-center font-black flex-shrink-0 text-lg shadow-xl">01</div>
               <div className="space-y-3">
-                <h3 className="font-black text-lg uppercase tracking-widest">Contatto Lead Strategist</h3>
-                <p className="text-gray-500 text-sm leading-relaxed font-light">Eros Boncordo ti contatterà entro 24h per coordinare i rilievi tecnici nel tuo locale a {projectState.location}.</p>
+                <h3 className="font-black text-lg uppercase tracking-widest">Contatto Team EMOTIVE</h3>
+                <p className="text-gray-500 text-sm leading-relaxed font-light">Il team EMOTIVE ti contatterà entro 24h per coordinare i rilievi tecnici nel tuo locale a {projectState.location}.</p>
               </div>
             </div>
             
@@ -107,7 +107,7 @@ const Success: React.FC<SuccessProps> = ({ setView, projectState, setProjectStat
             </div>
             <div className="text-center">
               <p className="text-[11px] text-gray-400 uppercase tracking-[0.4em] mb-3 font-black">Referente Tecnico</p>
-              <p className="text-base font-black text-brand-dark uppercase">EROS BONCORDO</p>
+              <p className="text-base font-black text-brand-dark uppercase">TEAM EMOTIVE</p>
             </div>
         </div>
 

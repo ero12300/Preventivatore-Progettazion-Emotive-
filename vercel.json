@@ -1,22 +1,26 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "version": 2,
-  "builds": [
-    {
-      "src": "package.json",
-      "use": "@vercel/static-build",
-      "config": {
-        "distDir": "dist"
-      }
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/index.mjs": {
+      "memory": 2048,
+      "maxDuration": 60
     },
-    {
-      "src": "api/index.cjs",
-      "use": "@vercel/node"
+    "api/projects/showcase.mjs": {
+      "memory": 1024,
+      "maxDuration": 30
     }
-  ],
+  },
   "routes": [
     {
+      "src": "/api/projects/showcase",
+      "dest": "/api/projects/showcase.mjs"
+    },
+    {
       "src": "/api/(.*)",
-      "dest": "/api/index.cjs"
+      "dest": "/api/index.mjs"
     },
     {
       "handle": "filesystem"

@@ -4,6 +4,7 @@ export enum AppView {
   CREATE_QUOTE = 'create-quote',
   QUOTE_PREVIEW = 'quote-preview',
   SUCCESS = 'success',
+  INTERNAL_PORTAL = 'internal-portal',
   ADMIN_PRICING = 'admin-pricing',
   AUTH_PORTAL = 'auth-portal',
   PARTNER_DASHBOARD = 'partner-dashboard'
@@ -26,7 +27,8 @@ export interface ProjectState {
   projectDescription?: string;
   
   // Prezzo Personalizzato
-  totalPrice: number; // Prezzo totale del progetto
+  totalPrice: number; // Prezzo totale progettazione (ex IVA)
+  designPrice?: number; // Prezzo progettazione base
   depositPercentage: number; // Percentuale acconto (default 30%)
   pricingRuleId?: string;
   pricingRuleLabel?: string;
@@ -47,6 +49,12 @@ export interface ProjectState {
 export interface NavProps {
   currentView: AppView;
   setView: (view: AppView) => void;
+  crmSession: CrmSession | null;
 }
 
 export type UserRole = 'admin' | 'partner' | 'unknown';
+
+export interface CrmSession {
+  access_token: string;
+  email?: string | null;
+}

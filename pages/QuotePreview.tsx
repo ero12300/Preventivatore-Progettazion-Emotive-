@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { AppView, ProjectState } from '../types';
+import { readJsonOrThrow } from '../lib/api';
 
 interface QuotePreviewProps {
   setView: (view: AppView) => void;
@@ -71,12 +72,10 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
         }),
       });
 
-      if (!res.ok) {
-        const text = await res.text();
-        throw new Error(text || 'Errore creazione checkout Stripe.');
-      }
-
-      const data = await res.json() as { url?: string };
+      const data = await readJsonOrThrow<{ url?: string }>(
+        res,
+        'Errore creazione checkout Stripe.'
+      );
       if (!data.url) throw new Error('Stripe non ha restituito un URL di checkout.');
 
       window.location.assign(data.url);
@@ -127,15 +126,15 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
           }),
         });
 
-        if (!leadRes.ok) {
-          const text = await leadRes.text();
-          console.warn('Errore salvataggio lead:', text);
-        } else {
+        try {
+          await readJsonOrThrow(leadRes, 'Errore salvataggio lead.');
           setProjectState((prev) => ({
             ...prev,
             leadCaptured: true,
             leadCapturedAt: new Date().toISOString(),
           }));
+        } catch (leadError) {
+          console.warn('Errore salvataggio lead:', leadError);
         }
       }
 
@@ -169,9 +168,14 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
         }),
       });
 
-      if (!emailRes.ok) {
-        const text = await emailRes.text();
-        throw new Error(text || 'Errore invio email.');
+      const emailData = await readJsonOrThrow<{
+        deliveryStatus?: string;
+        attachmentIncluded?: boolean;
+        warnings?: string[];
+      }>(emailRes, 'Errore invio email.');
+
+      if (emailData?.warnings?.length) {
+        console.warn('Avvisi invio preventivo:', emailData.warnings.join(' | '));
       }
 
       setProjectState((prev) => ({
@@ -326,6 +330,13 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
                   <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 mt-4">
                     <p className="text-xs font-black text-yellow-700 uppercase tracking-wider">⏰ OFFERTA LIMITATA</p>
                     <p className="text-sm text-yellow-600 mt-1">Prezzo valido per <span className="font-black">15 giorni</span> dalla ricezione preventivo</p>
+                  </div>
+                  <div className="bg-[#050505] text-white p-4 mt-4 border-l-4 border-brand-gold">
+                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-brand-gold">Incluso in Fase B</p>
+                    <p className="text-sm mt-1">Sito web vetrina del progetto</p>
+                    <p className="text-xs text-white/60 mt-1">
+                      Deliverable del percorso naming/brand/render — senza costo aggiuntivo sul preventivo.
+                    </p>
                   </div>
                 </div>
               </div>
@@ -497,7 +508,7 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
         <div className="bg-[#050505] p-6 md:p-16 flex flex-col md:flex-row justify-between items-center gap-6 md:gap-12 no-print border border-white/10 shadow-[0_0_120px_rgba(0,0,0,0.6)]">
            <div className="space-y-4 text-center md:text-left">
               <h4 className="text-2xl md:text-3xl font-black serif italic text-brand-gold tracking-tight">Inizia il tuo percorso oggi.</h4>
-              <p className="text-gray-400 text-sm max-w-sm font-light">Il team EMOTIVE® segue la strategia del tuo locale per massimizzare il ROI del design, con continuità operativa fino all’arredo.</p>
+              <p className="text-gray-400 text-sm max-w-sm font-light">Paga ora con carta per attivare subito i lavori. In alternativa, nel preventivo email trovi anche le istruzioni bonifico.</p>
            </div>
            <div className="flex flex-col sm:flex-row gap-8 w-full md:w-auto">
               <button 
@@ -507,13 +518,6 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
                 className="rounded-2xl bg-white text-black py-4 md:py-8 px-6 md:px-16 text-[10px] md:text-[11px] font-black uppercase tracking-[0.12em] md:tracking-widest hover:bg-brand-gold transition-all active:scale-95 shadow-xl"
               >
                 {isPaying ? 'ATTENDERE...' : `PAGA €${depositTotal.toLocaleString('it-IT', { minimumFractionDigits: 2 })}`}
-              </button>
-              <button 
-                type="button"
-                onClick={() => setView(AppView.SUCCESS)} 
-                className="rounded-2xl border-2 border-white/25 text-white py-4 md:py-8 px-6 md:px-16 text-[10px] md:text-[11px] font-black uppercase tracking-[0.12em] md:tracking-widest hover:bg-white/10 transition-all active:scale-95"
-              >
-                HO GIÀ FATTO IL BONIFICO
               </button>
            </div>
         </div>

@@ -1,13 +1,43 @@
 
 import React from 'react';
 import { NavProps, AppView } from '../types';
+import { buildCrmLaunchUrl } from '../lib/crm-auth';
 
-const Header: React.FC<NavProps> = ({ currentView, setView }) => {
+const Header: React.FC<NavProps> = ({ currentView, setView, crmSession }) => {
   const logoLetters = ['E', 'M', 'O', 'T', 'I', 'V', 'E'];
-  const crmAppUrl = (import.meta.env.VITE_CRM_APP_URL || 'https://crm-next-app-two.vercel.app').trim();
+
+  const openCrm = () => {
+    if (typeof window === 'undefined') return;
+    window.open(buildCrmLaunchUrl(crmSession), '_blank', 'noopener');
+  };
+
+  const scrollToPartner = () => {
+    if (typeof window === 'undefined') return;
+    if (currentView !== AppView.HOME) {
+      setView(AppView.HOME);
+      window.setTimeout(() => {
+        document.getElementById('diventa-partner')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+      return;
+    }
+    document.getElementById('diventa-partner')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const scrollToShowcase = () => {
+    if (typeof window === 'undefined') return;
+    if (currentView !== AppView.HOME) {
+      setView(AppView.HOME);
+      window.setTimeout(() => {
+        document.getElementById('vetrina-progetti')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+      return;
+    }
+    document.getElementById('vetrina-progetti')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-[100] bg-[#050505]/98 border-b border-white/5 h-20 md:h-24 backdrop-blur-xl">
+    <header className="fixed top-0 left-0 right-0 z-[100] h-20 md:h-24 border-b border-brand-gold/35 bg-[#050505] shadow-[0_12px_40px_rgba(0,0,0,0.55)]">
+      <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-brand-gold/80 to-transparent" />
       <div className="max-w-7xl mx-auto h-full flex justify-between items-center px-3 sm:px-4 md:px-12">
         
         {/* Branding Group */}
@@ -35,31 +65,44 @@ const Header: React.FC<NavProps> = ({ currentView, setView }) => {
             <p className="text-[10px] font-black tracking-[0.6em] uppercase text-white group-hover:text-brand-gold transition-all duration-500">
               Format — Concept
             </p>
-            <p className="text-[7px] font-medium tracking-[0.3em] uppercase text-white/30 mt-1">
+            <p className="text-[7px] font-medium tracking-[0.3em] uppercase text-brand-gold/70 mt-1">
               Architectural Strategy
             </p>
           </div>
         </div>
         
-        <nav className="flex items-center space-x-3 sm:space-x-5 md:space-x-12">
-          <a
-            href={crmAppUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="text-[10px] font-black uppercase tracking-[0.2em] text-brand-gold hover:text-white transition-all hidden md:block"
+        <nav className="flex items-center space-x-2 sm:space-x-4 md:space-x-8">
+          <button
+            type="button"
+            onClick={scrollToShowcase}
+            className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.14em] sm:tracking-[0.2em] text-white/80 hover:text-brand-gold transition-all hidden sm:block"
+          >
+            Vetrina
+          </button>
+          <button
+            type="button"
+            onClick={scrollToPartner}
+            className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.14em] sm:tracking-[0.2em] text-brand-gold hover:text-white transition-all hidden md:block"
+          >
+            Diventa Partner
+          </button>
+          <button
+            type="button"
+            onClick={openCrm}
+            className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.14em] sm:tracking-[0.2em] text-white/70 hover:text-white transition-all hidden lg:block"
           >
             CRM
-          </a>
+          </button>
           <button
-            onClick={() => setView(AppView.ADMIN_PRICING)}
-            className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 hover:text-white transition-all hidden md:block"
+            onClick={() => setView(AppView.INTERNAL_PORTAL)}
+            className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.14em] sm:tracking-[0.2em] text-white/60 hover:text-white transition-all hidden lg:block"
           >
-            Admin
+            Interno
           </button>
           {currentView !== AppView.HOME && (
             <button 
               onClick={() => setView(AppView.HOME)}
-              className="text-[10px] font-black uppercase tracking-[0.4em] text-gray-500 hover:text-white transition-all hidden md:block"
+              className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.14em] sm:tracking-[0.2em] text-white/60 hover:text-white transition-all hidden md:block"
             >
               Home
             </button>
@@ -67,7 +110,7 @@ const Header: React.FC<NavProps> = ({ currentView, setView }) => {
           
           <button 
             onClick={() => setView(AppView.CREATE_QUOTE)}
-            className="btn-emotive-primary !px-4 sm:!px-7 md:!px-10 !py-3 md:!py-4 !text-[10px] sm:!text-[11px] !tracking-[0.12em] sm:!tracking-[0.16em] md:!tracking-[0.2em]"
+            className="btn-emotive-primary !px-3 sm:!px-7 md:!px-10 !py-3 md:!py-4 !text-[9px] sm:!text-[11px] !tracking-[0.1em] sm:!tracking-[0.16em] md:!tracking-[0.2em]"
           >
             Crea Preventivo
           </button>
