@@ -23,7 +23,64 @@ function isMeaningfulProjectDescription(value) {
 /**
  * Genera email HTML compatibile Gmail (solo tabelle, no CSS moderno)
  */
-function generateQuoteHTML(data) {
+// EMOTIVE editorial skin. PDF rules intentionally change paint only: no font
+// metrics, widths, margins, padding, borders widths, or page-break properties.
+const editorialPaint = [
+  'body, table[bgcolor="#0a0a0a"] { background-color:#f1eee8 !important; }',
+  'td[bgcolor="#1a1a1a"], table[bgcolor="#1a1a1a"] { background-color:#181715 !important; border-color:#c5a059 !important; }',
+  'td[bgcolor="#2d2d2d"] { background-color:#292723 !important; border-color:#a88b53 !important; }',
+  'td[bgcolor="#d4af37"], table[bgcolor="#d4af37"] { background-color:#d6bc84 !important; }',
+  'table[bgcolor="#fffbf0"], td[bgcolor="#fffbf0"], td[bgcolor="#fef3c7"] { background-color:#f7f3eb !important; border-color:#b59659 !important; }',
+  'table[bgcolor="#f5f8ff"] { background-color:#f3efe7 !important; border-color:#b59659 !important; }',
+  'table[bgcolor="#fafafa"], td[bgcolor="#fafafa"] { background-color:#f6f5f2 !important; border-color:#ddd7cb !important; }',
+  'font[color="#d4af37"], font[color="#1d4ed8"], strong[style*="color: #d4af37"] { color:#785b27 !important; }',
+  'font[color="#334155"] { color:#393732 !important; }',
+  'font[color="#999999"] { color:#655f55 !important; }',
+  'td[bgcolor="#1a1a1a"] font[color="#d4af37"], td[bgcolor="#2d2d2d"] font[color="#d4af37"], table[bgcolor="#1a1a1a"] font[color="#d4af37"], td[bgcolor="#1a1a1a"] strong[style*="color: #d4af37"], table[bgcolor="#1a1a1a"] strong[style*="color: #d4af37"] { color:#e0c58d !important; }',
+  'td[bgcolor="#1a1a1a"] font[color="#999999"], table[bgcolor="#1a1a1a"] font[color="#999999"], td[bgcolor="#2d2d2d"] font[color="#999999"] { color:#bdb7ad !important; }',
+  'td[bgcolor="#1a1a1a"] font[color="#666666"] { color:#b0aaa0 !important; }',
+  'td[bgcolor="#25D366"] { background-color:#146b46 !important; }',
+  'td[bgcolor="#dc2626"] { background-color:#922f31 !important; }',
+  'a[style*="color: #d4af37"] { color:#e0c58d !important; }'
+].join('\n');
+
+const emailScreen = [
+  'body { -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; }',
+  '.emotive-mail-frame { width:100%; max-width:700px; }',
+  '.emotive-mail-frame font[size="7"] { letter-spacing:0.03em !important; }',
+  '.emotive-mail-frame font[size="6"] { font-family:Georgia,serif !important; }',
+  '.emotive-mail-frame font[size="2"] { font-size:14px; }',
+  '.emotive-mail-frame font[size="1"] { font-size:12px; }',
+  '.emotive-mail-frame a { overflow-wrap:anywhere; }',
+  '@media screen and (max-width:600px) {',
+  '  .emotive-mail-outer { padding:12px 8px !important; }',
+  '  .emotive-mail-frame { width:100% !important; max-width:100% !important; }',
+  '  .emotive-mail-frame td[style*="padding: 60px 40px"], .emotive-mail-frame td[style*="padding: 50px 40px"], .emotive-mail-frame td[style*="padding: 45px 35px"], .emotive-mail-frame td[style*="padding: 25px 40px"], .emotive-mail-frame td[style*="padding: 40px 30px"], .emotive-mail-frame td[style*="padding: 35px"] { padding:24px 14px !important; }',
+  '  .emotive-mail-frame table[cellpadding="30"] > tbody > tr > td, .emotive-mail-frame table[cellpadding="25"] > tbody > tr > td { padding-left:12px !important; padding-right:12px !important; }',
+  '  .emotive-mail-frame td[width="48%"] { display:block !important; width:100% !important; box-sizing:border-box; }',
+  '  .emotive-mail-frame td[width="4%"] { display:block !important; width:100% !important; height:12px; }',
+  '  .emotive-mail-frame td[style*="padding: 0 8px"] { display:block !important; padding:6px 0 !important; }',
+  '  .emotive-mail-frame td[style*="padding: 18px 50px"], .emotive-mail-frame td[style*="padding: 12px 30px"] { padding:14px 18px !important; }',
+  '  .emotive-mail-frame font[size="7"] { font-size:32px !important; letter-spacing:0.02em !important; }',
+  '  .emotive-mail-frame font[size="6"] { font-size:27px !important; overflow-wrap:anywhere; }',
+  '  .emotive-mail-frame font[face="Courier New, monospace"] { letter-spacing:0 !important; font-size:14px !important; overflow-wrap:anywhere; word-break:break-all; }',
+  '  .emotive-mail-frame font { overflow-wrap:anywhere; }',
+  '}'
+].join('\n');
+
+function applyEditorialStyle(html, print) {
+  // The original HTML structure and every dynamic value remain intact.
+  let output = html;
+  if (!print) {
+    output = output.replace('style="padding: 40px 20px;"', 'class="emotive-mail-outer" style="padding: 40px 20px;"');
+    output = output.replace('width="700" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="max-width: 700px;"',
+      'width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" class="emotive-mail-frame" style="width: 100%; max-width: 700px;"');
+  }
+  const styles = editorialPaint + (print ? '' : '\n' + emailScreen);
+  return output.replace('</head>', '<style id="emotive-editorial-v3">' + styles + '</style></head>');
+}
+
+function generateQuoteHTML(data, options = {}) {
   const {
     clientName,
     companyName,
@@ -103,7 +160,7 @@ function generateQuoteHTML(data) {
     ${address ? `<font face="Arial, sans-serif" size="2" color="#666666"><strong>Indirizzo:</strong> ${address}</font><br>` : ''}
   `;
 
-  return `
+  const html = `
 <!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml">
 <head>
@@ -862,13 +919,14 @@ function generateQuoteHTML(data) {
 </body>
 </html>
   `.trim();
+  return options.legacy ? html : applyEditorialStyle(html, Boolean(options.print));
 }
 
 /**
  * Genera PDF del preventivo con CSS ottimizzato per la stampa
  */
-async function generateQuotePDF(data) {
-  const html = generateQuoteHTML(data);
+async function generateQuotePDF(data, options = {}) {
+  const html = generateQuoteHTML(data, { print: true, legacy: Boolean(options.legacy) });
   
   // CSS specifico per PDF - evita tagli tra pagine
   const pdfCSS = `
