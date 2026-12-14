@@ -8,6 +8,7 @@ const { getAuth } = require('firebase-admin/auth');
 const { getFirestore } = require('firebase-admin/firestore');
 const { sendGmailText, sendGmailHtml } = require('./gmail.cjs');
 const { generateQuoteHTML, generateQuotePDF } = require('./pdf-generator.cjs');
+const { generateFastConcept } = require('./concept-editorial.cjs');
 
 // Carica variabili da .env.local (ignorato da git) e fallback .env
 dotenv.config({ path: path.join(__dirname, '..', '.env.local') });
@@ -1544,37 +1545,8 @@ async function generateHuggingFaceConceptReport(input) {
 }
 
 async function generateConceptReport(input) {
-  if (DRY_RUN_MODE || AI_PROVIDER_MODE === 'fallback_only') {
-    return buildFallbackConceptResult(input, DRY_RUN_MODE ? 'fallback-dry-run' : 'fallback-only');
-  }
-
-  if (AI_PROVIDER_MODE === 'huggingface_only') {
-    try {
-      return await generateHuggingFaceConceptReport(input);
-    } catch (huggingFaceErr) {
-      console.warn('⚠️ HuggingFace non disponibile, uso fallback immediato:', huggingFaceErr?.message || huggingFaceErr);
-      return buildFallbackConceptResult(input, 'fallback-after-huggingface-error');
-    }
-  }
-
-  try {
-    return await generateMiniMaxConceptReport(input);
-  } catch (minimaxErr) {
-    console.warn('⚠️ MiniMax non disponibile, provo Gemini:', minimaxErr?.message || minimaxErr);
-  }
-
-  try {
-    return await generateGeminiConceptReport(input);
-  } catch (geminiErr) {
-    console.warn('⚠️ Gemini non disponibile, provo HuggingFace:', geminiErr?.message || geminiErr);
-  }
-
-  try {
-    return await generateHuggingFaceConceptReport(input);
-  } catch (huggingFaceErr) {
-    console.warn('⚠️ HuggingFace non disponibile, uso fallback immediato:', huggingFaceErr?.message || huggingFaceErr);
-    return buildFallbackConceptResult(input, 'fallback-after-provider-chain');
-  }
+  // One bounded inference budget; a provider outage must not delay the quote.
+  return generateFastConcept(input, { dryRun: DRY_RUN_MODE, budgetMs: 4500 });
 }
 
 app.get('/api/health', (_req, res) => {
