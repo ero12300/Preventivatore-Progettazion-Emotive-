@@ -2607,8 +2607,8 @@ app.post('/api/gmail/send-quote', async (req, res) => {
         depositTotal: effectiveDepositTotal,
         remainingTotal: effectiveRemainingTotal
       },
-      status: 'inviato',
-      sentAt: new Date().toISOString()
+      status: 'in_preparazione',
+      sentAt: null
     };
     
     // Aggiorna il cliente EMOTIVE in Airtable
@@ -2698,10 +2698,10 @@ app.post('/api/gmail/send-quote', async (req, res) => {
     try {
       const firebaseResult = await upsertFirebaseRecord({
         app_id: preventivo.id,
-        event_type: 'email_sent',
+        event_type: 'quote_prepared',
         quote_number: quoteNumber,
         lead_number: '',
-        status: 'inviato',
+        status: 'in_preparazione',
         first_name: firstName || '',
         last_name: lastName || '',
         client_name: fullName,
@@ -2727,11 +2727,11 @@ app.post('/api/gmail/send-quote', async (req, res) => {
         payment_link_expires_at: paymentLinkExpiresAt,
         source: 'send-quote',
         lead_source: 'web_form',
-        funnel_step: 'quote_sent',
+        funnel_step: 'quote_prepared',
         notes: '',
         metadata: {
           iban,
-          hasPdfAttachment: true,
+          hasPdfAttachment: false,
           businessCategories,
           pricingRuleId: dynamicPricing.pricingRuleId,
           pricingRuleName: dynamicPricing.pricingRuleName,
@@ -2958,6 +2958,9 @@ app.post('/api/gmail/send-quote', async (req, res) => {
     let deliveryStatus = 'sent';
 
     try {
+      if (!pdfBuffer || (!DRY_RUN_MODE && Buffer.from(pdfBuffer).subarray(0, 5).toString() !== '%PDF-')) {
+        throw new Error('PDF_ATTACHMENT_REQUIRED');
+      }
       data = await sendHtmlEmail({
         env: process.env,
         to,
@@ -2970,9 +2973,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
     console.log(`📧 Controlla la casella di ${to}`);
 
     } catch (emailErr) {
-      if (!SOFT_FAIL_QUOTE_DELIVERY) {
-        throw emailErr;
-      }
+      // Keep the registered quote and return an explicit failure for manual recovery.
       deliveryStatus = 'manual_followup_required';
       const warning = `Invio automatico cliente non riuscito: ${emailErr?.message || 'errore email sconosciuto'}`;
       deliveryWarnings.push(warning);
@@ -2980,12 +2981,30 @@ app.post('/api/gmail/send-quote', async (req, res) => {
       console.warn('WARNING:', warning);
     }
 
+    const completeDelivery = deliveryStatus === 'sent' && attachments.length > 0 && Boolean(data?.id);
+    // Update the existing quote record only after the actual sending outcome.
+    try {
+      if (isSupabaseConfigured()) {
+        await firebaseUpsert(FIREBASE_QUOTES_COLLECTION, {
+          app_id: preventivo.id,
+          event_type: completeDelivery ? 'email_sent' : 'quote_delivery_failed',
+          status: completeDelivery ? 'inviato' : 'da_inviare',
+          funnel_step: completeDelivery ? 'quote_sent' : 'quote_delivery_failed',
+          delivery_status: completeDelivery ? 'sent' : 'manual_followup_required',
+          delivery_message_id: completeDelivery ? data.id : null,
+          delivery_sent_at: completeDelivery ? new Date().toISOString() : null,
+          metadata: { iban, hasPdfAttachment: completeDelivery, businessCategories, pricingRuleId: dynamicPricing.pricingRuleId, pricingRuleName: dynamicPricing.pricingRuleName, appliedDiscountCode: dynamicPricing.appliedDiscountCode, appliedReferralCode: referralCodeForTracking || null },
+        }, 'app_id');
+      }
+    } catch (statusError) {
+      console.error('QUOTE_DELIVERY_STATE_PERSIST_FAILED', quoteNumber);
+    }
     if (isValidEmail(LEAD_NOTIFICATION_EMAIL)) {
       try {
         await sendTextEmail({
           env: process.env,
           to: LEAD_NOTIFICATION_EMAIL,
-          subject: `[Interno] Preventivo inviato al cliente - ${quoteNumber}`,
+          subject: completeDelivery ? `[Interno] Preventivo inviato al cliente - ${quoteNumber}` : `[URGENTE] Preventivo da recuperare - ${quoteNumber}`,
           text:
             `Preventivo elaborato e registrato dal sistema.\n\n` +
             `Preventivo: ${quoteNumber}\n` +
@@ -3013,7 +3032,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
       quoteNumber,
       conceptVariant,
       deliveryStatus,
-      attachmentIncluded: attachments.length > 0,
+      attachmentIncluded: completeDelivery,
       warnings: deliveryWarnings,
     });
   } catch (err) {
