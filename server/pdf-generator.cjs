@@ -26,8 +26,8 @@ function isMeaningfulProjectDescription(value) {
 // EMOTIVE editorial skin. PDF rules intentionally change paint only: no font
 // metrics, widths, margins, padding, borders widths, or page-break properties.
 const editorialPaint = [
-  'body, table[bgcolor="#0a0a0a"] { background-color:#f1eee8 !important; }',
-  'td[bgcolor="#1a1a1a"], table[bgcolor="#1a1a1a"] { background-color:#181715 !important; border-color:#c5a059 !important; }',
+  'body, table[bgcolor="#0a0a0a"] { background-color:#0a0a0a !important; }',
+  'td[bgcolor="#1a1a1a"], table[bgcolor="#1a1a1a"] { background-color:#151515 !important; border-color:#d4af37 !important; }',
   'td[bgcolor="#2d2d2d"] { background-color:#292723 !important; border-color:#a88b53 !important; }',
   'td[bgcolor="#d4af37"], table[bgcolor="#d4af37"] { background-color:#d6bc84 !important; }',
   'table[bgcolor="#fffbf0"], td[bgcolor="#fffbf0"], td[bgcolor="#fef3c7"] { background-color:#f7f3eb !important; border-color:#b59659 !important; }',
@@ -40,7 +40,7 @@ const editorialPaint = [
   'td[bgcolor="#1a1a1a"] font[color="#999999"], table[bgcolor="#1a1a1a"] font[color="#999999"], td[bgcolor="#2d2d2d"] font[color="#999999"] { color:#bdb7ad !important; }',
   'td[bgcolor="#1a1a1a"] font[color="#666666"] { color:#b0aaa0 !important; }',
   'td[bgcolor="#25D366"] { background-color:#146b46 !important; }',
-  'td[bgcolor="#dc2626"] { background-color:#922f31 !important; }',
+  'td[bgcolor="#dc2626"] { background-color:#dc2626 !important; }',
   'a[style*="color: #d4af37"] { color:#e0c58d !important; }'
 ].join('\n');
 
@@ -61,7 +61,7 @@ const emailScreen = [
   '  .emotive-mail-frame td[width="4%"] { display:block !important; width:100% !important; height:12px; }',
   '  .emotive-mail-frame td[style*="padding: 0 8px"] { display:block !important; padding:6px 0 !important; }',
   '  .emotive-mail-frame td[style*="padding: 18px 50px"], .emotive-mail-frame td[style*="padding: 12px 30px"] { padding:14px 18px !important; }',
-  '  .emotive-mail-frame font[size="7"] { font-size:32px !important; letter-spacing:0.02em !important; }',
+  '  .emotive-mail-frame font[size="7"] { font-size:32px !important; letter-spacing:0.06em !important; }',
   '  .emotive-mail-frame font[size="6"] { font-size:27px !important; overflow-wrap:anywhere; }',
   '  .emotive-mail-frame font[face="Courier New, monospace"] { letter-spacing:0 !important; font-size:14px !important; overflow-wrap:anywhere; word-break:break-all; }',
   '  .emotive-mail-frame font { overflow-wrap:anywhere; }',
@@ -101,6 +101,7 @@ function generateQuoteHTML(data, options = {}) {
     remainingTotal,
     iban = 'IT69J3609201600991466031460',
     stripeUrl = '',
+    websiteShowcaseIncludedInPhaseB = true,
     whatsappUrl = 'https://wa.me/393452275483',
     websiteEmotive = 'https://www.emotivedesign.it',
     websiteBoncordo = 'https://www.boncordoarredi.it',
@@ -540,6 +541,25 @@ function generateQuoteHTML(data, options = {}) {
                 </tr>
               </table>
 
+              ${websiteShowcaseIncludedInPhaseB ? `
+              <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 40px;">
+                <tr>
+                  <td bgcolor="#fffbf0" style="padding: 28px 32px; border-left: 6px solid #d4af37; border-radius: 0 12px 12px 0;">
+                    <font face="Arial, sans-serif" size="2" color="#d4af37" style="font-weight: bold; text-transform: uppercase; letter-spacing: 2px;">
+                      Incluso in Fase B
+                    </font><br><br>
+                    <font face="Arial, sans-serif" size="3" color="#1a1a1a" style="font-weight: bold;">
+                      Sito web vetrina del progetto
+                    </font><br><br>
+                    <font face="Arial, sans-serif" size="2" color="#555555" style="line-height: 1.6;">
+                      Deliverable del percorso naming, brand e rendering.<br>
+                      Landing dedicata al brand (gallery, concept, CTA) — senza costo aggiuntivo sul preventivo.
+                    </font>
+                  </td>
+                </tr>
+              </table>
+              ` : ''}
+
               <!-- ACCONTO -->
               <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 50px 0;">
                 <tr>
@@ -833,7 +853,7 @@ function generateQuoteHTML(data, options = {}) {
                     </font>
                     <br><br>
                     <font face="Arial, sans-serif" size="3" color="#ffffff" style="line-height: 1.7; font-weight: bold;">
-                      Questo preventivo è <strong style="color: #d4af37;">valida per 15 giorni</strong> dalla data di ricezione.
+                      Questo preventivo è <strong style="color: #d4af37;">valido per 15 giorni</strong> dalla data di ricezione.
                     </font>
                     <br><br>
                     <font face="Arial, sans-serif" size="2" color="#cccccc" style="line-height: 1.6;">
