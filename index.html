@@ -280,6 +280,26 @@
             .animate-reveal { animation: none !important; }
             .btn-emotive-primary, .btn-emotive-ghost-dark, .btn-emotive-gold-soft { transition: none !important; transform: none !important; }
         }
+
+        /* Quote-only refinement: preserve form flow and input behavior. */
+        .emotive-quote-v3 input:not([type="checkbox"]), .emotive-quote-v3 textarea {
+            border-radius: 6px; border: 1px solid rgba(255,255,255,.17);
+            background: rgba(255,255,255,.035); color: #f5f2eb;
+            font-size: 16px; line-height: 1.5;
+        }
+        .emotive-quote-v3 input:not([type="checkbox"]):focus, .emotive-quote-v3 textarea:focus {
+            border-color:#c5a059; outline: 2px solid rgba(197,160,89,.25); outline-offset: 1px;
+        }
+        .emotive-quote-v3 input::placeholder, .emotive-quote-v3 textarea::placeholder { color:#a29d94; opacity:1; }
+        .emotive-quote-v3 label { letter-spacing:.12em; opacity:1; }
+        .emotive-quote-v3 label:has(input[type="checkbox"]:focus-visible) { outline:2px solid #c5a059; outline-offset:2px; }
+        @media screen and (max-width: 640px) {
+            .emotive-quote-v3 form .space-y-12 > :not([hidden]) ~ :not([hidden]) { margin-top:1.75rem; }
+            .emotive-quote-v3 form .space-y-6 > :not([hidden]) ~ :not([hidden]) { margin-top:.75rem; }
+            .emotive-quote-v3 form .gap-12 { gap:1.5rem; }
+            .emotive-quote-v3 input:not([type="checkbox"]), .emotive-quote-v3 textarea { padding: .875rem; min-width:0; }
+            .emotive-quote-v3 form h3 { font-size:1.25rem; padding-left:.875rem; }
+        }
     </style>
 <script type="importmap">
 {
