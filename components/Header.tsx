@@ -36,13 +36,13 @@ const Header: React.FC<NavProps> = ({ currentView, setView, crmSession }) => {
   };
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-[100] h-20 md:h-24 border-b border-brand-gold/35 bg-[#050505] shadow-[0_12px_40px_rgba(0,0,0,0.55)]">
+    <header className="fixed top-0 left-0 right-0 z-[100] h-20 md:h-24 border-b border-brand-gold/35 bg-[#050505]/95 backdrop-blur-md shadow-[0_4px_20px_rgba(0,0,0,0.25)]">
       <div className="absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-brand-gold/80 to-transparent" />
       <div className="max-w-7xl mx-auto h-full flex justify-between items-center px-3 sm:px-4 md:px-12">
         
         {/* Branding Group */}
-        <div 
-          className="cursor-pointer flex items-center gap-3 sm:gap-5 md:gap-8 group h-full py-3 md:py-4"
+        <button type="button" aria-label="EMOTIVE — Homepage"
+          className="cursor-pointer flex items-center gap-3 sm:gap-5 md:gap-8 group h-full py-3 md:py-4 text-left focus-visible:outline focus-visible:outline-brand-gold"
           onClick={() => setView(AppView.HOME)}
         >
           <div className="flex flex-col items-center justify-between h-full py-1">
@@ -69,13 +69,13 @@ const Header: React.FC<NavProps> = ({ currentView, setView, crmSession }) => {
               Architectural Strategy
             </p>
           </div>
-        </div>
+        </button>
         
-        <nav className="flex items-center space-x-2 sm:space-x-4 md:space-x-8">
+        <nav aria-label="Navigazione principale" className="flex items-center space-x-2 sm:space-x-4 md:space-x-8">
           <button
             type="button"
             onClick={scrollToShowcase}
-            className="text-[9px] sm:text-[10px] font-black uppercase tracking-[0.14em] sm:tracking-[0.2em] text-white/80 hover:text-brand-gold transition-all hidden sm:block"
+            className="px-2 py-3 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.08em] sm:tracking-[0.14em] text-white/85 hover:text-brand-gold transition-colors focus-visible:outline focus-visible:outline-brand-gold"
           >
             Vetrina
           </button>

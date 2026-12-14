@@ -55,6 +55,18 @@ function projectGallery(project: ShowcaseProject | null): ShowcaseImage[] {
   return [];
 }
 
+// Normalize decorative mathematical Unicode for consistent typography and screen readers.
+function displayName(value?: string | null): string {
+  return String(value || '').normalize('NFKC').replace(/[✨✧✦]/gu, '').replace(/\s+/g, ' ').trim();
+}
+
+function ShowcasePhoto({ src, alt, className = '', eager = false }: { src?: string | null; alt: string; className?: string; eager?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+  if (!src || failed) return <div className={`flex items-center justify-center bg-[#171511] text-center text-xs text-[#c8bdab] ${className}`}><span className="px-2">Immagine non disponibile</span></div>;
+  return <img src={src} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async" className={className} onError={() => setFailed(true)} />;
+}
+
 const ProjectShowcase: React.FC = () => {
   const [projects, setProjects] = useState<ShowcaseProject[]>([]);
   const [loading, setLoading] = useState(true);
@@ -164,13 +176,13 @@ const ProjectShowcase: React.FC = () => {
                   </p>
                   <h3
                     id="showcase-detail-title"
-                    className="serif truncate text-2xl md:text-4xl font-black italic text-white"
+                    className="serif break-words text-2xl md:text-4xl font-bold text-white leading-tight"
                   >
-                    {detail.name}
+                    {displayName(detail.name)}
                   </h3>
                   {(detail.subtitle || detail.category) && (
-                    <p className="truncate text-xs uppercase tracking-[0.16em] text-white/55">
-                      {[detail.subtitle, detail.category].filter(Boolean).join(' · ')}
+                    <p className="break-words text-xs tracking-[0.06em] text-white/75">
+                      {[detail.subtitle, detail.category].filter(Boolean).map(displayName).join(' · ')}
                     </p>
                   )}
                 </div>
@@ -196,12 +208,7 @@ const ProjectShowcase: React.FC = () => {
                           className="h-full w-full object-contain"
                         />
                       ) : (
-                        <img
-                          key={currentImage.url}
-                          src={currentImage.fullUrl || currentImage.url}
-                          alt={`${detail.name} — foto ${safeGalleryIndex + 1}`}
-                          className="h-full w-full object-contain"
-                        />
+                        <ShowcasePhoto key={currentImage.url} src={currentImage.fullUrl || currentImage.url} alt={`${displayName(detail.name)} — foto ${safeGalleryIndex + 1}`} className="h-full w-full object-contain" eager />
                       )
                     ) : (
                       <div className="flex h-full items-center justify-center text-sm text-white/40">
@@ -253,7 +260,7 @@ const ProjectShowcase: React.FC = () => {
                               VIDEO
                             </div>
                           ) : (
-                            <img src={img.url} alt="" className="h-full w-full object-cover" />
+                            <ShowcasePhoto src={img.url} alt="" className="h-full w-full object-cover" />
                           )}
                         </button>
                       ))}
@@ -335,7 +342,7 @@ const ProjectShowcase: React.FC = () => {
       : null;
 
   return (
-    <section id="vetrina-progetti" className="relative overflow-hidden bg-[#050505] px-4 sm:px-6 py-20 md:py-32">
+    <section id="vetrina-progetti" className="relative overflow-hidden bg-[#050505] px-4 sm:px-6 py-16 md:py-28 scroll-mt-24">
       <div className="pointer-events-none absolute inset-0">
         <div className="absolute -left-24 top-10 h-72 w-72 rounded-full bg-brand-gold/10 blur-3xl" />
         <div className="absolute right-0 bottom-0 h-96 w-96 rounded-full bg-[#c5a059]/5 blur-3xl" />
@@ -353,7 +360,7 @@ const ProjectShowcase: React.FC = () => {
         <div className="mb-10 md:mb-16 max-w-3xl space-y-4">
           <p className="text-[10px] font-black uppercase tracking-[0.32em] text-brand-gold">Vetrina progetti</p>
           <h2 className="serif text-3xl sm:text-5xl md:text-6xl font-black italic leading-tight text-white tracking-tight">
-            Brand realizzati. <span className="text-brand-gold">Atmosfere che restano.</span>
+            Progetti e concept. <span className="text-brand-gold">Atmosfere che restano.</span>
           </h2>
           <p className="text-sm md:text-lg text-white/70 leading-relaxed max-w-2xl">
             Una selezione live dei concept Emotive disponibili: clicca un format per aprire galleria
@@ -375,9 +382,9 @@ const ProjectShowcase: React.FC = () => {
         )}
 
         {!loading && projects.length > 0 && (
-          <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr]">
+          <div className="grid gap-5 lg:gap-8 lg:grid-cols-[1.15fr_0.85fr]">
             <article
-              className="group relative min-h-[420px] overflow-hidden border border-white/10 bg-[#0c0c0c] cursor-pointer"
+              className="group relative min-h-[360px] lg:min-h-[480px] overflow-hidden rounded-xl border border-white/15 bg-[#0c0c0c] cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-gold"
               onClick={() => {
                 if (active) openDetail(active.id);
               }}
@@ -392,27 +399,23 @@ const ProjectShowcase: React.FC = () => {
               aria-label={active ? `Apri dettaglio ${active.name}` : 'Apri dettaglio'}
             >
               {active?.imageUrl ? (
-                <img
-                  src={active.imageUrl}
-                  alt={active.name}
-                  className="absolute inset-0 h-full w-full object-cover opacity-80 transition duration-700 group-hover:scale-[1.03]"
-                />
+                <ShowcasePhoto key={active.id} src={active.imageUrl} alt={displayName(active.name)} className="absolute inset-0 h-full w-full object-cover opacity-90 transition duration-700 motion-safe:group-hover:scale-[1.03]" eager />
               ) : (
-                <div className="absolute inset-0 bg-gradient-to-br from-[#1a1510] via-[#0a0a0a] to-[#2a2116]" />
+                <div className="absolute inset-0 bg-gradient-to-br from-[#1a1510] via-[#0a0a0a] to-[#2a2116]" aria-hidden="true" />
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-black via-black/55 to-transparent" />
-              <div className="relative z-10 flex h-full min-h-[420px] flex-col justify-end p-6 md:p-10 space-y-4">
+              <div className="relative z-10 flex h-full min-h-[360px] lg:min-h-[480px] flex-col justify-end p-5 sm:p-8 lg:p-10 space-y-3">
                 {active?.status && (
                   <span className="inline-flex w-fit border border-brand-gold/40 bg-black/50 px-3 py-1 text-[9px] font-black uppercase tracking-[0.28em] text-brand-gold">
                     {active.status}
                   </span>
                 )}
-                <h3 className="serif text-3xl md:text-5xl font-black italic text-white leading-none">
-                  {active?.name}
+                <h3 className="serif text-3xl md:text-5xl font-bold text-white leading-tight break-words">
+                  {displayName(active?.name)}
                 </h3>
                 {active?.subtitle && (
-                  <p className="text-sm md:text-base font-medium uppercase tracking-[0.18em] text-brand-gold/90">
-                    {active.subtitle}
+                  <p className="text-sm md:text-base font-medium tracking-[0.04em] text-brand-gold">
+                    {displayName(active.subtitle)}
                   </p>
                 )}
                 {active?.description && (
@@ -421,12 +424,12 @@ const ProjectShowcase: React.FC = () => {
                   </p>
                 )}
                 <span className="inline-flex w-fit text-[10px] font-black uppercase tracking-[0.24em] text-brand-gold">
-                  Apri galleria →
+                  {projectGallery(active).length ? 'Apri galleria →' : 'Scopri il concept →'}
                 </span>
               </div>
             </article>
 
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 content-start max-h-[640px] overflow-y-auto pr-1">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 content-start lg:max-h-[640px] lg:overflow-y-auto lg:pr-1">
               {projects.map((project) => {
                 const selected = project.id === active?.id;
                 return (
@@ -434,29 +437,25 @@ const ProjectShowcase: React.FC = () => {
                     key={project.id}
                     type="button"
                     onClick={() => openDetail(project.id)}
-                    className={`text-left border p-4 transition ${
+                    className={`text-left rounded-lg border p-3 sm:p-4 transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-gold ${
                       selected
                         ? 'border-brand-gold bg-brand-gold/10'
                         : 'border-white/10 bg-white/[0.03] hover:border-brand-gold/40 hover:bg-white/[0.06]'
                     }`}
                   >
-                    <div className="flex gap-3">
-                      <div className="h-16 w-16 shrink-0 overflow-hidden border border-white/10 bg-black">
+                    <div className="flex items-center gap-3">
+                      <div className="h-20 w-20 shrink-0 overflow-hidden rounded-md border border-white/10 bg-black">
                         {project.imageUrl ? (
-                          <img
-                            src={project.imageUrl}
-                            alt=""
-                            className="h-full w-full object-cover grayscale-[30%]"
-                          />
+                          <ShowcasePhoto src={project.imageUrl} alt="" className="h-full w-full object-cover" />
                         ) : (
-                          <div className="h-full w-full bg-gradient-to-br from-[#2a2116] to-black" />
+                          <div className="flex h-full w-full items-center justify-center bg-[#171511] px-1 text-center text-[10px] text-[#c8bdab]">Foto non disponibile</div>
                         )}
                       </div>
                       <div className="min-w-0 space-y-1">
-                        <p className="truncate text-sm font-black text-white">{project.name}</p>
+                        <p className="break-words text-sm font-semibold leading-snug text-white">{displayName(project.name)}</p>
                         {project.subtitle && (
-                          <p className="truncate text-[11px] uppercase tracking-[0.14em] text-brand-gold/80">
-                            {project.subtitle}
+                          <p className="break-words text-xs leading-relaxed text-brand-gold">
+                            {displayName(project.subtitle)}
                           </p>
                         )}
                         {Array.isArray(project.typology) && project.typology.length > 0 && (

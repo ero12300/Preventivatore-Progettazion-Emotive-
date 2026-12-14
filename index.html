@@ -261,6 +261,25 @@
                 margin: 0 !important;
             }
         }
+
+        /* Editorial refinement: no changes to page structure or pricing logic. */
+        .btn-emotive-primary {
+            background: linear-gradient(155deg, #e1cc9a 0%, #c5a059 68%, #b18b48 100%);
+            box-shadow: 0 1px 0 rgba(255,255,255,.25) inset, 0 5px 16px -6px rgba(197,160,89,.35);
+            letter-spacing: .12em;
+        }
+        .btn-emotive-primary:hover:not(:disabled) {
+            box-shadow: 0 1px 0 rgba(255,255,255,.3) inset, 0 8px 22px -6px rgba(197,160,89,.4);
+        }
+        .btn-emotive-primary:disabled { background: linear-gradient(165deg,#4a4a4a,#2d2d2d); box-shadow:none; }
+        #vetrina-progetti button:focus-visible, #vetrina-progetti [role=button]:focus-visible {
+            outline: 2px solid #e1cc9a; outline-offset: 3px;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            html, body { scroll-behavior: auto !important; }
+            .animate-reveal { animation: none !important; }
+            .btn-emotive-primary, .btn-emotive-ghost-dark, .btn-emotive-gold-soft { transition: none !important; transform: none !important; }
+        }
     </style>
 <script type="importmap">
 {
