@@ -30,6 +30,9 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
   
   // Calcoli basati su prezzo personalizzato
   const totalPrice = projectState.totalPrice;
+  const pricingBase = Number(projectState.pricingBaseExVat);
+  const hasActualDiscount = Boolean(projectState.appliedDiscountCode || projectState.appliedReferralCode) && Number.isFinite(pricingBase) && pricingBase > totalPrice && totalPrice >= 0;
+  const discountLabel = hasActualDiscount ? ((pricingBase - totalPrice) * 100 / pricingBase).toLocaleString('it-IT', { maximumFractionDigits: 2 }) : '';
   const depositPercentage = projectState.depositPercentage;
   const depositBase = totalPrice * (depositPercentage / 100);
   const depositVat = depositBase * vatRate;
@@ -321,10 +324,10 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
               <div className="space-y-4 md:space-y-6">
                 <h3 className="text-[10px] font-black uppercase tracking-[0.16em] md:tracking-[0.4em] text-gray-300 border-b border-gray-50 pb-3">Investimento Totale Protocollo</h3>
                 <div className="space-y-3">
-                  <div className="flex items-baseline gap-4">
-                    <span className="text-2xl line-through text-gray-300">€ {(totalPrice * 1.5).toLocaleString('it-IT', { minimumFractionDigits: 0 })}</span>
-                    <span className="bg-red-500 text-white text-xs font-black px-3 py-1 rounded">-33%</span>
-                  </div>
+                  {hasActualDiscount && <div className="flex items-baseline gap-4">
+                    <span className="text-2xl line-through text-gray-300">€ {pricingBase.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    <span className="bg-red-500 text-white text-xs font-black px-3 py-1 rounded">-{discountLabel}%</span>
+                  </div>}
                   <div className="flex items-baseline gap-4">
                     <span className="text-3xl sm:text-4xl md:text-5xl font-black text-brand-gold tracking-tight md:tracking-tighter">
                       € {totalPrice.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} 
@@ -485,10 +488,10 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
             <div className="flex flex-col md:flex-row justify-between items-center gap-6 md:gap-12 pt-8 md:pt-16 border-t-2 border-brand-dark/5">
                <div className="space-y-3 text-center md:text-left">
                   <p className="text-[10px] md:text-[11px] font-black uppercase tracking-[0.14em] md:tracking-[0.5em] text-gray-300">Investimento Protocollo EMOTIVE®</p>
-                  <div className="flex items-center gap-4 justify-center md:justify-start">
-                     <p className="text-2xl line-through text-gray-300 serif italic">€ {(totalPrice * 1.5).toLocaleString('it-IT', { minimumFractionDigits: 0 })}</p>
-                     <div className="bg-red-500 text-white text-xs font-black px-3 py-1 rounded uppercase">Sconto -33%</div>
-                  </div>
+                  {hasActualDiscount && <div className="flex items-center gap-4 justify-center md:justify-start">
+                     <p className="text-2xl line-through text-gray-300 serif italic">€ {pricingBase.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                     <div className="bg-red-500 text-white text-xs font-black px-3 py-1 rounded uppercase">Sconto -{discountLabel}%</div>
+                  </div>}
                   <div className="flex items-baseline gap-4 justify-center md:justify-start">
                      <p className="text-4xl sm:text-5xl md:text-6xl font-black serif italic tracking-tight md:tracking-tighter text-brand-gold">€ {totalPrice.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                      <p className="text-sm font-light text-gray-400 uppercase tracking-widest">+ IVA</p>
