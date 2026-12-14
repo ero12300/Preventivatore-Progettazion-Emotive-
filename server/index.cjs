@@ -2784,6 +2784,9 @@ app.post('/api/gmail/send-quote', async (req, res) => {
     // Genera HTML email stile sito web moderno
     const htmlEmail = generateQuoteHTML({
       quoteNumber,
+      pricingBaseExVat: dynamicPricing.basePriceExVat,
+      appliedDiscountCode: dynamicPricing.appliedDiscountCode,
+      appliedReferralCode: dynamicPricing.appliedReferralCode,
       clientName: fullName,
       companyName,
       vatNumber,
@@ -2814,6 +2817,9 @@ app.post('/api/gmail/send-quote', async (req, res) => {
             () =>
               generateQuotePDF({
                 quoteNumber,
+                pricingBaseExVat: dynamicPricing.basePriceExVat,
+                appliedDiscountCode: dynamicPricing.appliedDiscountCode,
+                appliedReferralCode: dynamicPricing.appliedReferralCode,
                 clientName: fullName,
                 companyName,
                 vatNumber,
