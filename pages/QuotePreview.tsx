@@ -182,13 +182,19 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
         console.warn('Avvisi invio preventivo:', emailData.warnings.join(' | '));
       }
 
+      const completeDelivery = emailData?.deliveryStatus === 'sent' && emailData?.attachmentIncluded === true;
       setProjectState((prev) => ({
         ...prev,
-        quotePdfSentAt: new Date().toISOString(),
+        quotePdfSentAt: completeDelivery ? new Date().toISOString() : undefined,
         quoteNumber: typeof emailData?.quoteNumber === 'string' && /^PREV-[0-9]{4}-[0-9]{6}$/.test(emailData.quoteNumber)
           ? emailData.quoteNumber
-          : undefined,
+          : prev.quoteNumber,
       }));
+      if (!completeDelivery) {
+        setEmailStatus('error');
+        setEmailError('La richiesta è registrata, ma l’invio del preventivo completo non è riuscito. Contatta EMOTIVE indicando il riferimento; non compilare nuovamente il modulo.');
+        return;
+      }
       setEmailStatus('sent');
     } catch (e: any) {
       console.error(e);
@@ -242,7 +248,7 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
                     : emailStatus === 'sent'
                       ? `Abbiamo inviato il preventivo con PDF a ${projectState.email}. Controlla anche la cartella spam. Puoi procedere con l’acconto (Stripe o bonifico) quando preferisci.`
                       : emailStatus === 'error'
-                        ? 'Non siamo riusciti a inviare l’email automaticamente. Usa il pulsante qui sotto per riprovare.'
+                        ? 'La richiesta è registrata, ma non abbiamo conferma dell’invio completo. Contatta EMOTIVE per recuperare il preventivo.'
                         : 'Al termine della compilazione il preventivo viene inviato automaticamente alla tua email con PDF allegato. Qui sotto puoi pagare l’acconto o modificare i dati prima dell’invio.'}
                 </p>
               </div>
@@ -257,10 +263,10 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
                  <button 
                     type="button"
                     onClick={handleResendEmail}
-                    disabled={isPreparing}
+                    disabled={isPreparing || emailStatus === 'error'}
                     className={btnPrimaryClass}
                  >
-                    {isPreparing ? 'Invio in corso…' : emailStatus === 'sent' ? 'Reinvia email con PDF' : 'Invia di nuovo il PDF'}
+                    {isPreparing ? 'Invio in corso…' : emailStatus === 'sent' ? 'Reinvia email con PDF' : emailStatus === 'error' ? 'Invio da verificare' : 'Invia il PDF'}
                  </button>
                  {emailStatus === 'sent' && (
                    <p className="text-[10px] text-green-400 font-black uppercase tracking-widest">✓ Preventivo inviato alla tua email</p>
