@@ -1,6 +1,7 @@
 const path = require('path');
 const express = require('express');
 const Stripe = require('stripe');
+const { quotePaymentReturnUrl, quoteStripeErrorDiagnostic } = require('./stripe-quote-return-url.cjs');
 const dotenv = require('dotenv');
 const Airtable = require('airtable');
 const { cert, getApps, initializeApp } = require('firebase-admin/app');
@@ -8,6 +9,8 @@ const { getAuth } = require('firebase-admin/auth');
 const { getFirestore } = require('firebase-admin/firestore');
 const { sendGmailText, sendGmailHtml } = require('./gmail.cjs');
 const { generateQuoteHTML, generateQuotePDF } = require('./pdf-generator.cjs');
+const { generateFastConcept } = require('./concept-editorial.cjs');
+const { canFallbackAfterGmailError, requireMessageId, validateQuotePdf, quoteEmailSubject, dedicatedStripeUrl } = require('./quote-delivery-policy.cjs');
 
 // Carica variabili da .env.local (ignorato da git) e fallback .env
 dotenv.config({ path: path.join(__dirname, '..', '.env.local') });
@@ -834,9 +837,9 @@ async function sendTextEmail(payload) {
     return { id };
   }
   try {
-    return await runWithTimeout('Invio email testo Gmail', () => sendGmailText(payload), EMAIL_OPERATION_TIMEOUT_MS);
+    return requireMessageId(await runWithTimeout('Invio email testo Gmail', () => sendGmailText(payload), EMAIL_OPERATION_TIMEOUT_MS));
   } catch (gmailErr) {
-    if (!RESEND_API_KEY) throw gmailErr;
+    if (!RESEND_API_KEY || !canFallbackAfterGmailError(gmailErr)) throw gmailErr;
     return runWithTimeout(
       'Invio email testo Resend',
       () =>
@@ -873,9 +876,9 @@ async function sendHtmlEmail(payload) {
     return { id };
   }
   try {
-    return await runWithTimeout('Invio email HTML Gmail', () => sendGmailHtml(payload), EMAIL_OPERATION_TIMEOUT_MS);
+    return requireMessageId(await runWithTimeout('Invio email HTML Gmail', () => sendGmailHtml(payload), EMAIL_OPERATION_TIMEOUT_MS));
   } catch (gmailErr) {
-    if (!RESEND_API_KEY) throw gmailErr;
+    if (!RESEND_API_KEY || !canFallbackAfterGmailError(gmailErr)) throw gmailErr;
     return runWithTimeout(
       'Invio email HTML Resend',
       () =>
@@ -927,7 +930,7 @@ async function sendResendEmail(payload) {
   } catch {
     json = {};
   }
-  return { id: json.id || `resend_${Date.now()}` };
+  return requireMessageId(json);
 }
 
 function isAdminAuthorized(req) {
@@ -1643,37 +1646,8 @@ async function generateHuggingFaceConceptReport(input) {
 }
 
 async function generateConceptReport(input) {
-  if (DRY_RUN_MODE || AI_PROVIDER_MODE === 'fallback_only') {
-    return buildFallbackConceptResult(input, DRY_RUN_MODE ? 'fallback-dry-run' : 'fallback-only');
-  }
-
-  if (AI_PROVIDER_MODE === 'huggingface_only') {
-    try {
-      return await generateHuggingFaceConceptReport(input);
-    } catch (huggingFaceErr) {
-      console.warn('⚠️ HuggingFace non disponibile, uso fallback immediato:', huggingFaceErr?.message || huggingFaceErr);
-      return buildFallbackConceptResult(input, 'fallback-after-huggingface-error');
-    }
-  }
-
-  try {
-    return await generateMiniMaxConceptReport(input);
-  } catch (minimaxErr) {
-    console.warn('⚠️ MiniMax non disponibile, provo Gemini:', minimaxErr?.message || minimaxErr);
-  }
-
-  try {
-    return await generateGeminiConceptReport(input);
-  } catch (geminiErr) {
-    console.warn('⚠️ Gemini non disponibile, provo HuggingFace:', geminiErr?.message || geminiErr);
-  }
-
-  try {
-    return await generateHuggingFaceConceptReport(input);
-  } catch (huggingFaceErr) {
-    console.warn('⚠️ HuggingFace non disponibile, uso fallback immediato:', huggingFaceErr?.message || huggingFaceErr);
-    return buildFallbackConceptResult(input, 'fallback-after-provider-chain');
-  }
+  // One bounded inference budget; a provider outage must not delay the quote.
+  return generateFastConcept(input, { dryRun: DRY_RUN_MODE, budgetMs: 4500 });
 }
 
 app.get('/api/health', (_req, res) => {
@@ -2604,7 +2578,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
     let crmBridgeResult = null;
     const quoteNumber = nextSequenceCode('quote') || `PREV-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`;
     const conceptVariant = pickConceptVariant(quoteNumber);
-    const subject = `[${quoteNumber}] Preventivo EMOTIVE - ${businessType || 'Nuovo Progetto'} - ${fullName}`;
+    const subject = quoteEmailSubject(quoteNumber, businessType, fullName);
     
     // Crea oggetto preventivo completo
     const preventivo = {
@@ -2634,8 +2608,8 @@ app.post('/api/gmail/send-quote', async (req, res) => {
         depositTotal: effectiveDepositTotal,
         remainingTotal: effectiveRemainingTotal
       },
-      status: 'inviato',
-      sentAt: new Date().toISOString()
+      status: 'in_preparazione',
+      sentAt: null
     };
     
     // Aggiorna il cliente EMOTIVE in Airtable
@@ -2666,7 +2640,15 @@ app.post('/api/gmail/send-quote', async (req, res) => {
     } else {
       try {
         const amountCents = Math.round((effectiveDepositTotal || 0) * 100);
-        const appBaseUrl = process.env.APP_BASE_URL || 'http://localhost:3002';
+        const returnTarget = quotePaymentReturnUrl({
+          appBaseUrl: process.env.APP_BASE_URL,
+          vercelEnv: process.env.VERCEL_ENV,
+          nodeEnv: process.env.NODE_ENV,
+          dryRun: DRY_RUN_MODE,
+        });
+        if (returnTarget.ignoredProductionConfig) {
+          console.warn('STRIPE_QUOTE_RETURN_URL_CONFIG_IGNORED: using approved production origin');
+        }
 
         const paymentLink = await runWithTimeout(
           'Creazione payment link Stripe',
@@ -2688,7 +2670,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
               after_completion: {
                 type: 'redirect',
                 redirect: {
-                  url: `${appBaseUrl}/?session_id={CHECKOUT_SESSION_ID}#success`,
+                  url: returnTarget.url,
                 },
               },
               metadata: {
@@ -2702,20 +2684,26 @@ app.post('/api/gmail/send-quote', async (req, res) => {
             }),
           STRIPE_OPERATION_TIMEOUT_MS
         );
-        stripeUrl = paymentLink.url;
-        console.log(`✅ Link pagamento creato (valido ${PAYMENT_LINK_VALID_HOURS} ore): ${stripeUrl}`);
+        stripeUrl = DRY_RUN_MODE ? paymentLink.url : dedicatedStripeUrl(paymentLink.url);
+        if (!stripeUrl) throw new Error('STRIPE_QUOTE_URL_INVALID');
+        console.log('✅ Link pagamento preventivo creato');
       } catch (stripeErr) {
-        console.warn('⚠️ Impossibile creare Payment Link Stripe, continuo invio senza Stripe:', stripeErr.message);
+        console.warn(
+          stripeErr?.message === 'STRIPE_QUOTE_RETURN_URL_INVALID'
+            ? 'STRIPE_QUOTE_RETURN_URL_INVALID: config rejected, sending quote without Stripe'
+            : 'STRIPE_QUOTE_PAYMENT_LINK_FAILED: sending quote without Stripe',
+          quoteStripeErrorDiagnostic(stripeErr)
+        );
       }
     }
 
     try {
       const firebaseResult = await upsertFirebaseRecord({
         app_id: preventivo.id,
-        event_type: 'email_sent',
+        event_type: 'quote_prepared',
         quote_number: quoteNumber,
         lead_number: '',
-        status: 'inviato',
+        status: 'in_preparazione',
         first_name: firstName || '',
         last_name: lastName || '',
         client_name: fullName,
@@ -2741,11 +2729,11 @@ app.post('/api/gmail/send-quote', async (req, res) => {
         payment_link_expires_at: paymentLinkExpiresAt,
         source: 'send-quote',
         lead_source: 'web_form',
-        funnel_step: 'quote_sent',
+        funnel_step: 'quote_prepared',
         notes: '',
         metadata: {
           iban,
-          hasPdfAttachment: true,
+          hasPdfAttachment: false,
           businessCategories,
           pricingRuleId: dynamicPricing.pricingRuleId,
           pricingRuleName: dynamicPricing.pricingRuleName,
@@ -2891,6 +2879,10 @@ app.post('/api/gmail/send-quote', async (req, res) => {
 
     // Genera HTML email stile sito web moderno
     const htmlEmail = generateQuoteHTML({
+      quoteNumber,
+      pricingBaseExVat: dynamicPricing.basePriceExVat,
+      appliedDiscountCode: dynamicPricing.appliedDiscountCode,
+      appliedReferralCode: dynamicPricing.appliedReferralCode,
       clientName: fullName,
       companyName,
       vatNumber,
@@ -2920,6 +2912,10 @@ app.post('/api/gmail/send-quote', async (req, res) => {
             'Generazione PDF preventivo',
             () =>
               generateQuotePDF({
+                quoteNumber,
+                pricingBaseExVat: dynamicPricing.basePriceExVat,
+                appliedDiscountCode: dynamicPricing.appliedDiscountCode,
+                appliedReferralCode: dynamicPricing.appliedReferralCode,
                 clientName: fullName,
                 companyName,
                 vatNumber,
@@ -2964,6 +2960,9 @@ app.post('/api/gmail/send-quote', async (req, res) => {
     let deliveryStatus = 'sent';
 
     try {
+      if (!validateQuotePdf(pdfBuffer, DRY_RUN_MODE)) {
+        throw new Error('PDF_ATTACHMENT_REQUIRED');
+      }
       data = await sendHtmlEmail({
         env: process.env,
         to,
@@ -2976,9 +2975,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
     console.log(`📧 Controlla la casella di ${to}`);
 
     } catch (emailErr) {
-      if (!SOFT_FAIL_QUOTE_DELIVERY) {
-        throw emailErr;
-      }
+      // Keep the registered quote and return an explicit failure for manual recovery.
       deliveryStatus = 'manual_followup_required';
       const warning = `Invio automatico cliente non riuscito: ${emailErr?.message || 'errore email sconosciuto'}`;
       deliveryWarnings.push(warning);
@@ -2986,12 +2983,30 @@ app.post('/api/gmail/send-quote', async (req, res) => {
       console.warn('WARNING:', warning);
     }
 
+    const completeDelivery = deliveryStatus === 'sent' && attachments.length > 0 && Boolean(data?.id);
+    // Update the existing quote record only after the actual sending outcome.
+    try {
+      if (isSupabaseConfigured()) {
+        await firebaseUpsert(FIREBASE_QUOTES_COLLECTION, {
+          app_id: preventivo.id,
+          event_type: completeDelivery ? 'email_sent' : 'quote_delivery_failed',
+          status: completeDelivery ? 'inviato' : 'da_inviare',
+          funnel_step: completeDelivery ? 'quote_sent' : 'quote_delivery_failed',
+          delivery_status: completeDelivery ? 'sent' : 'manual_followup_required',
+          delivery_message_id: completeDelivery ? data.id : null,
+          delivery_sent_at: completeDelivery ? new Date().toISOString() : null,
+          metadata: { iban, hasPdfAttachment: completeDelivery, businessCategories, pricingRuleId: dynamicPricing.pricingRuleId, pricingRuleName: dynamicPricing.pricingRuleName, appliedDiscountCode: dynamicPricing.appliedDiscountCode, appliedReferralCode: referralCodeForTracking || null },
+        }, 'app_id');
+      }
+    } catch (statusError) {
+      console.error('QUOTE_DELIVERY_STATE_PERSIST_FAILED', quoteNumber);
+    }
     if (isValidEmail(LEAD_NOTIFICATION_EMAIL)) {
       try {
         await sendTextEmail({
           env: process.env,
           to: LEAD_NOTIFICATION_EMAIL,
-          subject: `[Interno] Preventivo inviato al cliente - ${quoteNumber}`,
+          subject: completeDelivery ? `[Interno] Preventivo inviato al cliente - ${quoteNumber}` : `[URGENTE] Preventivo da recuperare - ${quoteNumber}`,
           text:
             `Preventivo elaborato e registrato dal sistema.\n\n` +
             `Preventivo: ${quoteNumber}\n` +
@@ -3018,13 +3033,15 @@ app.post('/api/gmail/send-quote', async (req, res) => {
       preventivoId: preventivo.id,
       quoteNumber,
       conceptVariant,
-      deliveryStatus,
-      attachmentIncluded: attachments.length > 0,
-      warnings: deliveryWarnings,
+      deliveryStatus: completeDelivery ? 'sent' : 'manual_followup_required',
+      attachmentIncluded: completeDelivery,
+      stripeUrl: completeDelivery ? dedicatedStripeUrl(stripeUrl) : '',
+      paymentLinkExpiresAt: completeDelivery && stripeUrl ? paymentLinkExpiresAt : null,
+      warnings: completeDelivery ? [] : ['Il preventivo è registrato. Contatta EMOTIVE per recuperare il documento.'],
     });
   } catch (err) {
     console.error('Errore invio email HTML + PDF:', err);
-    res.status(500).json({ ok: false, message: err?.message || 'Errore invio Gmail.' });
+    res.status(500).json({ ok: false, message: 'Non è stato possibile confermare l’invio. Contatta EMOTIVE prima di ripetere la richiesta.' });
   }
 });
 

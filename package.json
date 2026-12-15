@@ -33,8 +33,11 @@
     "test:p0-pdf": "node ./scripts/test-pdf-generation.cjs",
     "test:p0-e2e": "node ./scripts/test-e2e-funnel.cjs",
     "test:p0": "npm run test:p0-api && npm run test:p0-pdf",
-    "prebuild": "node scripts/test-showcase-airtable.mjs",
-    "test:showcase": "node scripts/test-showcase-airtable.mjs"
+    "prebuild": "npm run test:release-unit && node scripts/test-showcase-airtable.mjs && node scripts/test-concept-editorial.cjs && node scripts/test-quote-editorial.cjs",
+    "test:showcase": "node scripts/test-showcase-airtable.mjs",
+    "test:quote-editorial": "node scripts/test-quote-editorial.cjs",
+    "test:concept": "node scripts/test-concept-editorial.cjs",
+    "test:release-unit": "node --test tests/stripe-quote-return-url.test.cjs tests/canonical-quote-reference.test.cjs tests/quote-discount-display.test.cjs tests/quote-delivery-policy.test.cjs tests/quote-template-safety.test.cjs"
   },
   "dependencies": {
     "@sparticuz/chromium": "^143.0.4",

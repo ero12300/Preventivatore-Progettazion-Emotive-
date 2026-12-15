@@ -28,6 +28,7 @@ export interface ProjectState {
   
   // Prezzo Personalizzato
   totalPrice: number; // Prezzo totale progettazione (ex IVA)
+  pricingBaseExVat?: number; // Server-calculated list price before applied discounts
   designPrice?: number; // Prezzo progettazione base
   depositPercentage: number; // Percentuale acconto (default 30%)
   pricingRuleId?: string;
@@ -41,6 +42,9 @@ export interface ProjectState {
   leadNumber?: string;
   /** ISO timestamp quando email+PDF sono stati inviati al cliente */
   quotePdfSentAt?: string;
+  quoteNumber?: string;
+  quoteStripeUrl?: string;
+  quoteStripeExpiresAt?: string;
   
   // Stato
   isPaid: boolean;

@@ -49,7 +49,8 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
     "Palestra / Wellness",
     "Boutique Hotel / Hospitality",
     "Retail Fashion Boutique",
-    "Retail Beauty / Profumeria",
+    "Profumeria",
+    "Retail Beauty / Cosmetica",
     "Showroom Arredo / Design",
     "Concept Store",
     "Studio Professionale",
@@ -174,6 +175,7 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
         ok?: boolean;
         message?: string;
         finalPriceExVat?: number;
+        basePriceExVat?: number;
         pricingRuleId?: string;
         pricingRuleName?: string;
         appliedDiscountCode?: string | null;
@@ -187,6 +189,7 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
         return {
           ...prev,
           designPrice,
+          pricingBaseExVat: Number(data.basePriceExVat),
           totalPrice: designPrice,
           depositPercentage: FIXED_DEPOSIT_PERCENT,
           pricingRuleId: data.pricingRuleId || undefined,
@@ -216,6 +219,9 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
   const isStep1Valid = selectedCategories.length > 0 && projectState.location && Number(projectState.squareMeters || 0) > 0;
   const isStep2Valid = projectState.firstName && projectState.lastName && projectState.email;
   const isStep3Valid = projectState.totalPrice > 0;
+  const pricingBase = Number(projectState.pricingBaseExVat);
+  const hasActualDiscount = Boolean(projectState.appliedDiscountCode || projectState.appliedReferralCode) && Number.isFinite(pricingBase) && pricingBase > projectState.totalPrice && projectState.totalPrice >= 0;
+  const actualSaving = hasActualDiscount ? pricingBase - projectState.totalPrice : 0;
 
   useEffect(() => {
     if (formStep !== 3) return;
@@ -223,7 +229,7 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
   }, [formStep, setProjectState]);
 
   return (
-    <div className="min-h-screen bg-[#050505] pt-24 md:pt-32 pb-16 md:pb-40 px-4 sm:px-6">
+    <div className="emotive-quote-v3 min-h-screen bg-[#050505] pt-24 md:pt-32 pb-16 md:pb-40 px-4 sm:px-6">
       <div className="max-w-5xl mx-auto">
         
         {/* Header */}
@@ -242,15 +248,15 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
         </div>
 
         {/* Form Container */}
-        <div className="bg-[#0a0a0a] p-5 sm:p-6 md:p-20 shadow-[0_0_100px_rgba(0,0,0,0.5)] border border-brand-gold/40">
-          <div className="absolute top-0 right-0 w-1 h-full bg-brand-gold"></div>
+        <div className="relative bg-[#0e0d0b] p-5 sm:p-6 md:p-16 rounded-xl shadow-[0_20px_70px_rgba(0,0,0,0.32)] border border-brand-gold/30">
+          <div className="absolute top-3 bottom-3 right-0 w-px bg-brand-gold/60"></div>
           
           <div className="mb-8 md:mb-16 flex justify-between items-end border-b border-white/5 pb-5 md:pb-10 gap-4">
             <div className="space-y-2">
               <h2 className="text-2xl md:text-4xl font-black serif italic text-white leading-none">Nuovo Preventivo</h2>
               <p className="text-[10px] text-gray-500 uppercase tracking-[0.2em] md:tracking-[0.5em] font-bold">Protocollo EMOTIVE®</p>
             </div>
-            <div className="text-[10px] md:text-[11px] font-black text-brand-gold tracking-[0.15em] md:tracking-[0.3em] uppercase bg-brand-gold/10 px-3 md:px-6 py-2">
+            <div className="text-xs font-semibold text-brand-gold tracking-[0.12em] uppercase bg-brand-gold/10 border border-brand-gold/30 rounded-full px-3 md:px-6 py-2 whitespace-nowrap">
               0{formStep} / 03
             </div>
           </div>
@@ -268,12 +274,12 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
                   <label className="text-[10px] font-black uppercase tracking-[0.4em] text-brand-gold block opacity-70">
                     Tipologia Locale (selezione multipla)
                   </label>
-                  <div className="bg-white/5 border border-white/20 p-5 max-h-72 overflow-auto">
+                  <div className="bg-white/[0.035] border border-white/15 rounded-lg p-3 sm:p-5 max-h-72 overflow-auto">
                     <div className="grid md:grid-cols-2 gap-3">
                       {businessCategories.map((cat) => {
                         const checked = selectedCategories.includes(cat);
                         return (
-                          <label key={cat} className={`flex items-start gap-3 p-3 border ${checked ? 'border-brand-gold bg-brand-gold/10' : 'border-white/10 bg-white/0'} cursor-pointer transition-all`}>
+                          <label key={cat} className={`flex items-start gap-3 p-3 rounded-md border ${checked ? 'border-brand-gold bg-brand-gold/10' : 'border-white/10 bg-white/0'} cursor-pointer transition-all`}>
                             <input
                               type="checkbox"
                               checked={checked}
@@ -609,25 +615,25 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
                   <div className="bg-brand-dark p-8 border-l-4 border-brand-gold space-y-4">
                     <h4 className="text-[10px] font-black uppercase tracking-[0.4em] text-brand-gold mb-6">Riepilogo Prezzi</h4>
                     
-                    <div className="flex justify-between items-center text-white border-b border-white/10 pb-3">
-                      <span className="text-sm font-light">Prezzo Originale (esclusa IVA)</span>
-                      <span className="text-lg line-through text-gray-500">€ {(projectState.totalPrice * 1.5).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                    </div>
+                    {hasActualDiscount && <div className="flex justify-between items-center text-white border-b border-white/10 pb-3">
+                      <span className="text-sm font-light">Prezzo base (esclusa IVA)</span>
+                      <span className="text-lg line-through text-gray-500">€ {pricingBase.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    </div>}
                     
                     <div className="bg-brand-gold/10 p-4 rounded border border-brand-gold/30 mb-3">
                       <div className="flex justify-between items-center">
                         <div>
                           <span className="text-[10px] font-black uppercase tracking-widest text-brand-gold block mb-1">⏰ OFFERTA 15 GIORNI</span>
-                          <span className="text-sm font-light text-white">Prezzo Scontato (esclusa IVA)</span>
+                          <span className="text-sm font-light text-white">{hasActualDiscount ? 'Prezzo scontato (esclusa IVA)' : 'Prezzo progetto (esclusa IVA)'}</span>
                         </div>
                         <span className="text-2xl font-black text-brand-gold">€ {projectState.totalPrice.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
                       </div>
                       <p className="text-[10px] text-white/55 mt-2">
                         Sito web vetrina incluso in Fase B (non in questa voce di prezzo).
                       </p>
-                      <div className="text-[9px] text-gray-400 mt-2 italic">
-                        Risparmio: € {(projectState.totalPrice * 0.5).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (-33%)
-                      </div>
+                      {hasActualDiscount && <div className="text-[11px] text-gray-400 mt-2">
+                        Risparmio: € {actualSaving.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </div>}
                     </div>
                     
                     <div className="flex justify-between items-center text-white border-b border-white/10 pb-3">

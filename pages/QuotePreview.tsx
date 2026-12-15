@@ -24,12 +24,16 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
   const projectRef = useRef(projectState);
   projectRef.current = projectState;
   const autoSendStartedRef = useRef(false);
+  const sendInFlightRef = useRef(false);
   
   const vatRate = 0.22;
   const iban = "IT69J3609201600991466031460";
   
   // Calcoli basati su prezzo personalizzato
   const totalPrice = projectState.totalPrice;
+  const pricingBase = Number(projectState.pricingBaseExVat);
+  const hasActualDiscount = Boolean(projectState.appliedDiscountCode || projectState.appliedReferralCode) && Number.isFinite(pricingBase) && pricingBase > totalPrice && totalPrice >= 0;
+  const discountLabel = hasActualDiscount ? ((pricingBase - totalPrice) * 100 / pricingBase).toLocaleString('it-IT', { maximumFractionDigits: 2 }) : '';
   const depositPercentage = projectState.depositPercentage;
   const depositBase = totalPrice * (depositPercentage / 100);
   const depositVat = depositBase * vatRate;
@@ -52,41 +56,29 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
       'test cliente',
     ].some((pattern) => normalizedProjectDescription.includes(pattern));
 
-  const handleStripePayment = async () => {
-    setIsPaying(true);
+  const paymentLink = projectState.quoteStripeUrl || '';
+  const paymentLinkReady = Boolean(projectState.quotePdfSentAt && paymentLink && projectState.quoteStripeExpiresAt &&
+    Date.parse(projectState.quoteStripeExpiresAt) > Date.now());
+  const handleStripePayment = () => {
     setPaymentError(null);
+    if (!paymentLinkReady || Date.parse(projectState.quoteStripeExpiresAt || '') <= Date.now()) {
+      setPaymentError('Il link dedicato non è disponibile. Contatta EMOTIVE per assistenza.');
+      return;
+    }
     try {
-      const res = await fetch('/api/stripe/create-checkout-session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          firstName: projectState.firstName,
-          lastName: projectState.lastName,
-          clientName: clientFullName,
-          email: projectState.email,
-          businessType: projectState.businessType,
-          location: projectState.location,
-          totalPrice: projectState.totalPrice,
-          depositPercentage: projectState.depositPercentage,
-          depositTotal: depositTotal
-        }),
-      });
-
-      const data = await readJsonOrThrow<{ url?: string }>(
-        res,
-        'Errore creazione checkout Stripe.'
-      );
-      if (!data.url) throw new Error('Stripe non ha restituito un URL di checkout.');
-
-      window.location.assign(data.url);
-    } catch (e: any) {
-      console.error(e);
-      setPaymentError(e?.message || 'Errore pagamento Stripe.');
+      const url = new URL(paymentLink);
+      if (url.protocol !== 'https:' || !['buy.stripe.com','checkout.stripe.com'].includes(url.hostname) ||
+          url.username || url.password || url.port) throw new Error('Link non valido');
+      setIsPaying(true);
+      window.location.assign(url.href);
+    } catch {
+      setPaymentError('Il link dedicato non è disponibile. Contatta EMOTIVE per assistenza.');
       setIsPaying(false);
     }
   };
 
   const performSendQuoteEmail = useCallback(async () => {
+    if (sendInFlightRef.current || projectRef.current.quotePdfSentAt || projectRef.current.quoteNumber) return;
     const ps = projectRef.current;
     const customerEmail = ps.email || '';
     const nameForLead = `${ps.firstName} ${ps.lastName}`.trim();
@@ -97,6 +89,7 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
       return;
     }
 
+    sendInFlightRef.current = true;
     setIsPreparing(true);
     setEmailStatus('sending');
     setEmailError(null);
@@ -169,8 +162,11 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
       });
 
       const emailData = await readJsonOrThrow<{
+        quoteNumber?: string;
         deliveryStatus?: string;
         attachmentIncluded?: boolean;
+        stripeUrl?: string;
+        paymentLinkExpiresAt?: string | null;
         warnings?: string[];
       }>(emailRes, 'Errore invio email.');
 
@@ -178,16 +174,28 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
         console.warn('Avvisi invio preventivo:', emailData.warnings.join(' | '));
       }
 
+      const completeDelivery = emailData?.deliveryStatus === 'sent' && emailData?.attachmentIncluded === true;
       setProjectState((prev) => ({
         ...prev,
-        quotePdfSentAt: new Date().toISOString(),
+        quotePdfSentAt: completeDelivery ? new Date().toISOString() : undefined,
+        quoteStripeUrl: completeDelivery ? emailData.stripeUrl : undefined,
+        quoteStripeExpiresAt: completeDelivery ? emailData.paymentLinkExpiresAt || undefined : undefined,
+        quoteNumber: typeof emailData?.quoteNumber === 'string' && /^PREV-[0-9]{4}-[0-9]{6}$/.test(emailData.quoteNumber)
+          ? emailData.quoteNumber
+          : prev.quoteNumber,
       }));
+      if (!completeDelivery) {
+        setEmailStatus('error');
+        setEmailError('La richiesta è registrata, ma l’invio del preventivo completo non è riuscito. Contatta EMOTIVE indicando il riferimento; non compilare nuovamente il modulo.');
+        return;
+      }
       setEmailStatus('sent');
     } catch (e: any) {
       console.error(e);
       setEmailStatus('error');
-      setEmailError(e?.message || 'Errore invio email.');
+      setEmailError('Non abbiamo conferma dell’invio. Contatta EMOTIVE prima di ripetere la richiesta.');
     } finally {
+      sendInFlightRef.current = false;
       setIsPreparing(false);
     }
   }, [setProjectState]);
@@ -202,18 +210,25 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
       setEmailError('Email mancante. Torna al modulo e inserisci un indirizzo valido.');
       return;
     }
+    if (projectState.quoteNumber) {
+      setEmailStatus('error');
+      setEmailError('La richiesta è registrata. Contatta EMOTIVE indicando il riferimento per recuperare il preventivo.');
+      return;
+    }
     if (autoSendStartedRef.current) return;
     autoSendStartedRef.current = true;
     void performSendQuoteEmail();
-  }, [projectState.quotePdfSentAt, projectState.email, performSendQuoteEmail]);
+  }, [projectState.quotePdfSentAt, projectState.quoteNumber, projectState.email, performSendQuoteEmail]);
 
   const handleResendEmail = () => {
+    if (autoSendStartedRef.current || sendInFlightRef.current || projectRef.current.quoteNumber) return;
+    autoSendStartedRef.current = true;
     void performSendQuoteEmail();
   };
 
   const handleEditQuote = () => {
     autoSendStartedRef.current = false;
-    setProjectState((prev) => ({ ...prev, quotePdfSentAt: undefined }));
+    setProjectState((prev) => ({ ...prev, quotePdfSentAt: undefined, quoteNumber: undefined, quoteStripeUrl: undefined, quoteStripeExpiresAt: undefined, leadCaptured: false, leadNumber: undefined, leadCapturedAt: undefined }));
     setView(AppView.CREATE_QUOTE);
   };
 
@@ -235,7 +250,7 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
                     : emailStatus === 'sent'
                       ? `Abbiamo inviato il preventivo con PDF a ${projectState.email}. Controlla anche la cartella spam. Puoi procedere con l’acconto (Stripe o bonifico) quando preferisci.`
                       : emailStatus === 'error'
-                        ? 'Non siamo riusciti a inviare l’email automaticamente. Usa il pulsante qui sotto per riprovare.'
+                        ? 'La richiesta è registrata, ma non abbiamo conferma dell’invio completo. Contatta EMOTIVE per recuperare il preventivo.'
                         : 'Al termine della compilazione il preventivo viene inviato automaticamente alla tua email con PDF allegato. Qui sotto puoi pagare l’acconto o modificare i dati prima dell’invio.'}
                 </p>
               </div>
@@ -243,6 +258,7 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
                  <button 
                     type="button"
                     onClick={handleEditQuote}
+                    disabled={isPreparing || emailStatus === 'error'}
                     className={btnSecondaryClass}
                  >
                     Modifica dati
@@ -250,10 +266,10 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
                  <button 
                     type="button"
                     onClick={handleResendEmail}
-                    disabled={isPreparing}
+                    disabled={isPreparing || emailStatus === 'error' || emailStatus === 'sent'}
                     className={btnPrimaryClass}
                  >
-                    {isPreparing ? 'Invio in corso…' : emailStatus === 'sent' ? 'Reinvia email con PDF' : 'Invia di nuovo il PDF'}
+                    {isPreparing ? 'Invio in corso…' : emailStatus === 'sent' ? 'Preventivo inviato' : emailStatus === 'error' ? 'Invio da verificare' : 'Invia il PDF'}
                  </button>
                  {emailStatus === 'sent' && (
                    <p className="text-[10px] text-green-400 font-black uppercase tracking-widest">✓ Preventivo inviato alla tua email</p>
@@ -282,7 +298,7 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
               </div>
               <div className="text-left sm:text-right">
                 <p className="text-[10px] md:text-[11px] font-black uppercase tracking-[0.16em] md:tracking-[0.5em] text-gray-300 mb-2">Ref. Proposta</p>
-                <p className="text-sm font-bold uppercase">#EM-{Math.floor(Math.random()*9000)+1000}</p>
+                <p className="text-sm font-bold uppercase">{projectState.quoteNumber || 'In preparazione'}</p>
                 <p className="text-[9px] text-gray-400 mt-2">{new Date().toLocaleDateString('it-IT')}</p>
               </div>
             </div>
@@ -317,10 +333,10 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
               <div className="space-y-4 md:space-y-6">
                 <h3 className="text-[10px] font-black uppercase tracking-[0.16em] md:tracking-[0.4em] text-gray-300 border-b border-gray-50 pb-3">Investimento Totale Protocollo</h3>
                 <div className="space-y-3">
-                  <div className="flex items-baseline gap-4">
-                    <span className="text-2xl line-through text-gray-300">€ {(totalPrice * 1.5).toLocaleString('it-IT', { minimumFractionDigits: 0 })}</span>
-                    <span className="bg-red-500 text-white text-xs font-black px-3 py-1 rounded">-33%</span>
-                  </div>
+                  {hasActualDiscount && <div className="flex items-baseline gap-4">
+                    <span className="text-2xl line-through text-gray-300">€ {pricingBase.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                    <span className="bg-red-500 text-white text-xs font-black px-3 py-1 rounded">-{discountLabel}%</span>
+                  </div>}
                   <div className="flex items-baseline gap-4">
                     <span className="text-3xl sm:text-4xl md:text-5xl font-black text-brand-gold tracking-tight md:tracking-tighter">
                       € {totalPrice.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} 
@@ -449,11 +465,11 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
                      <div className="bg-white p-5 md:p-8 border border-gray-100 rounded-sm space-y-4 shadow-sm">
                         <p className="text-[9px] text-gray-400 uppercase tracking-widest">Acconto attivazione {depositPercentage}% + IVA 22%</p>
                         <p className="text-2xl font-black text-brand-dark">€ {depositTotal.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-                        <p className="text-[10px] text-gray-500 uppercase tracking-widest">Link pagamento Stripe valido 24 ore</p>
+                        <p className="text-[10px] text-gray-500 uppercase tracking-widest">{paymentLinkReady ? 'Link pagamento Stripe valido 24 ore' : 'Link dedicato non disponibile. Contatta EMOTIVE.'}</p>
                         <button
                           type="button"
                           onClick={handleStripePayment}
-                          disabled={isPaying}
+                          disabled={isPaying || !paymentLinkReady}
                           className="w-full rounded-2xl bg-brand-dark text-white py-4 text-[10px] font-black uppercase tracking-widest shadow-lg hover:bg-brand-gold hover:text-black transition-all disabled:opacity-50"
                         >
                           {isPaying ? 'REINDIRIZZAMENTO...' : 'PAGA ORA →'}
@@ -481,10 +497,10 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
             <div className="flex flex-col md:flex-row justify-between items-center gap-6 md:gap-12 pt-8 md:pt-16 border-t-2 border-brand-dark/5">
                <div className="space-y-3 text-center md:text-left">
                   <p className="text-[10px] md:text-[11px] font-black uppercase tracking-[0.14em] md:tracking-[0.5em] text-gray-300">Investimento Protocollo EMOTIVE®</p>
-                  <div className="flex items-center gap-4 justify-center md:justify-start">
-                     <p className="text-2xl line-through text-gray-300 serif italic">€ {(totalPrice * 1.5).toLocaleString('it-IT', { minimumFractionDigits: 0 })}</p>
-                     <div className="bg-red-500 text-white text-xs font-black px-3 py-1 rounded uppercase">Sconto -33%</div>
-                  </div>
+                  {hasActualDiscount && <div className="flex items-center gap-4 justify-center md:justify-start">
+                     <p className="text-2xl line-through text-gray-300 serif italic">€ {pricingBase.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                     <div className="bg-red-500 text-white text-xs font-black px-3 py-1 rounded uppercase">Sconto -{discountLabel}%</div>
+                  </div>}
                   <div className="flex items-baseline gap-4 justify-center md:justify-start">
                      <p className="text-4xl sm:text-5xl md:text-6xl font-black serif italic tracking-tight md:tracking-tighter text-brand-gold">€ {totalPrice.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
                      <p className="text-sm font-light text-gray-400 uppercase tracking-widest">+ IVA</p>
@@ -514,7 +530,7 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
               <button 
                 type="button"
                 onClick={handleStripePayment}
-                disabled={isPaying}
+                disabled={isPaying || !paymentLinkReady}
                 className="rounded-2xl bg-white text-black py-4 md:py-8 px-6 md:px-16 text-[10px] md:text-[11px] font-black uppercase tracking-[0.12em] md:tracking-widest hover:bg-brand-gold transition-all active:scale-95 shadow-xl"
               >
                 {isPaying ? 'ATTENDERE...' : `PAGA €${depositTotal.toLocaleString('it-IT', { minimumFractionDigits: 2 })}`}
