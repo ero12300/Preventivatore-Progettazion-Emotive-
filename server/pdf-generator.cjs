@@ -2,6 +2,22 @@ const puppeteer = require('puppeteer');
 const puppeteerCore = require('puppeteer-core');
 const chromium = require('@sparticuz/chromium');
 
+// Client data and concept text are plain text. Escape once at the rendering boundary.
+function escapeQuoteText(value) {
+  return String(value ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+function safeQuoteHref(value) {
+  try {
+    const url = new URL(String(value ?? ''));
+    if (url.protocol !== 'https:' || url.username || url.password) return '';
+    return escapeQuoteText(url.href);
+  } catch { return ''; }
+}
+function safeQuotePhone(value) {
+  const phone = String(value ?? '').replace(/[^\d+ ()-]/g,'');
+  return /^\+?[\d ()-]+$/.test(phone) ? escapeQuoteText(phone) : '';
+}
+
 function isMeaningfulProjectDescription(value) {
   if (typeof value !== 'string') return false;
   const text = value.trim();
@@ -128,7 +144,7 @@ function generateQuoteHTML(data, options = {}) {
           </font>
           <br><br>
           <font face="Arial, sans-serif" size="2" color="#666666" style="line-height: 1.8; font-style: italic;">
-            ${projectDescription.replace(/\n/g, '<br>')}
+            ${escapeQuoteText(projectDescription).replace(/\r?\n/g, '<br>')}
           </font>
         </td>
       </tr>
@@ -152,7 +168,7 @@ function generateQuoteHTML(data, options = {}) {
           </font>
           <br><br>
           <font face="Arial, sans-serif" size="2" color="#334155" style="line-height: 1.8;">
-            ${generatedConceptReport}
+            ${escapeQuoteText(generatedConceptReport)}
           </font>
         </td>
       </tr>
@@ -161,9 +177,9 @@ function generateQuoteHTML(data, options = {}) {
 
   // Informazioni cliente aggiuntive
   const clientDetails = `
-    ${companyName ? `<font face="Arial, sans-serif" size="2" color="#666666"><strong>Azienda:</strong> ${companyName}</font><br>` : ''}
-    ${vatNumber ? `<font face="Arial, sans-serif" size="2" color="#666666"><strong>P. IVA:</strong> ${vatNumber}</font><br>` : ''}
-    ${address ? `<font face="Arial, sans-serif" size="2" color="#666666"><strong>Indirizzo:</strong> ${address}</font><br>` : ''}
+    ${companyName ? `<font face="Arial, sans-serif" size="2" color="#666666"><strong>Azienda:</strong> ${escapeQuoteText(companyName)}</font><br>` : ''}
+    ${vatNumber ? `<font face="Arial, sans-serif" size="2" color="#666666"><strong>P. IVA:</strong> ${escapeQuoteText(vatNumber)}</font><br>` : ''}
+    ${address ? `<font face="Arial, sans-serif" size="2" color="#666666"><strong>Indirizzo:</strong> ${escapeQuoteText(address)}</font><br>` : ''}
   `;
 
   const html = `
@@ -172,7 +188,7 @@ function generateQuoteHTML(data, options = {}) {
 <head>
   <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Preventivo EMOTIVE - ${clientName}</title>
+  <title>Preventivo EMOTIVE - ${escapeQuoteText(clientName)}</title>
 </head>
 <body style="margin: 0; padding: 0; background-color: #0a0a0a;">
   
@@ -224,7 +240,7 @@ function generateQuoteHTML(data, options = {}) {
           <tr>
             <td bgcolor="#d4af37" align="center" style="padding: 25px 40px;">
               <font face="Arial, sans-serif" size="3" color="#1a1a1a" style="font-weight: bold; text-transform: uppercase; letter-spacing: 2px;">
-                📄 PREVENTIVO PERSONALIZZATO PER ${clientName}
+                📄 PREVENTIVO PERSONALIZZATO PER ${escapeQuoteText(clientName)}
               </font>
             </td>
           </tr>
@@ -238,7 +254,7 @@ function generateQuoteHTML(data, options = {}) {
                 <tr>
                   <td align="center" style="padding-bottom: 30px;">
                     <font face="Arial, sans-serif" size="6" color="#1a1a1a" style="font-weight: bold; font-style: italic;">
-                      ${clientName}
+                      ${escapeQuoteText(clientName)}
                     </font>
                   </td>
                 </tr>
@@ -248,7 +264,7 @@ function generateQuoteHTML(data, options = {}) {
                       <tr>
                         <td>
                           <font face="Arial, sans-serif" size="2" color="#666666" style="text-transform: uppercase; letter-spacing: 2px;">
-                            ${businessType} • ${location}${squareMeters ? ` • ${squareMeters} m²` : ''}
+                            ${escapeQuoteText(businessType)} • ${escapeQuoteText(location)}${squareMeters ? ` • ${escapeQuoteText(squareMeters)} m²` : ''}
                           </font>
                         </td>
                       </tr>
@@ -269,11 +285,11 @@ function generateQuoteHTML(data, options = {}) {
                 <tr>
                   <td>
                     <font face="Arial, sans-serif" size="3" color="#333333" style="line-height: 1.7;">
-                      <strong>Ciao ${clientName},</strong>
+                      <strong>Ciao ${escapeQuoteText(clientName)},</strong>
                     </font>
                     <br><br>
                     <font face="Arial, sans-serif" size="2" color="#666666" style="line-height: 1.8;">
-                      Qui sotto trovi la proposta commerciale personalizzata per avviare il <strong>Protocollo EMOTIVE®</strong> sul progetto <strong>${businessType} a ${location}</strong>.
+                      Qui sotto trovi la proposta commerciale personalizzata per avviare il <strong>Protocollo EMOTIVE®</strong> sul progetto <strong>${escapeQuoteText(businessType)} a ${escapeQuoteText(location)}</strong>.
                     </font>
                   </td>
                 </tr>
@@ -691,13 +707,13 @@ function generateQuoteHTML(data, options = {}) {
                     </font>
                   </td>
                 </tr>
-                ${stripeUrl ? `
+                ${safeQuoteHref(stripeUrl) ? `
                 <tr>
                   <td align="center" style="padding-top: 25px;">
                     <table cellpadding="0" cellspacing="0" border="0">
                       <tr>
                         <td bgcolor="#d4af37" style="padding: 18px 50px; border-radius: 30px;">
-                          <a href="${stripeUrl}" style="text-decoration: none; color: #1a1a1a; font-family: Arial, sans-serif; font-size: 14px; font-weight: bold; text-transform: uppercase; letter-spacing: 2px;">
+                          <a href="${safeQuoteHref(stripeUrl)}" style="text-decoration: none; color: #1a1a1a; font-family: Arial, sans-serif; font-size: 14px; font-weight: bold; text-transform: uppercase; letter-spacing: 2px;">
                             💳 PAGA CON CARTA
                           </a>
                         </td>
@@ -730,7 +746,7 @@ function generateQuoteHTML(data, options = {}) {
                       <tr>
                         <td align="center" bgcolor="#fafafa" style="padding: 18px; border-radius: 6px; border: 1px solid #e0e0e0;">
                           <font face="Courier New, monospace" size="3" color="#1a1a1a" style="font-weight: bold; letter-spacing: 2px;">
-                            ${iban}
+                            ${escapeQuoteText(iban)}
                           </font>
                         </td>
                       </tr>
@@ -744,7 +760,7 @@ function generateQuoteHTML(data, options = {}) {
                       ${canonicalQuote ? `<tr>
                         <td align="center" style="padding-top: 15px;">
                           <font face="Arial, sans-serif" size="2" color="#666666">
-                            <strong>Causale:</strong> Attivazione ${canonicalQuote} - ${clientName}
+                            <strong>Causale:</strong> Attivazione ${canonicalQuote} - ${escapeQuoteText(clientName)}
                           </font>
                         </td>
                       </tr>` : ''}
@@ -766,7 +782,7 @@ function generateQuoteHTML(data, options = {}) {
                           <table cellpadding="0" cellspacing="0" border="0">
                             <tr>
                               <td bgcolor="#25D366" style="padding: 12px 30px; border-radius: 25px;">
-                                <a href="${whatsappUrl}" style="text-decoration: none; color: #ffffff; font-family: Arial, sans-serif; font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 2px;">
+                                <a href="${safeQuoteHref(whatsappUrl)}" style="text-decoration: none; color: #ffffff; font-family: Arial, sans-serif; font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 2px;">
                                   💬 WhatsApp
                                 </a>
                               </td>
@@ -777,7 +793,7 @@ function generateQuoteHTML(data, options = {}) {
                           <table cellpadding="0" cellspacing="0" border="0">
                             <tr>
                               <td bgcolor="#1a1a1a" style="padding: 12px 30px; border-radius: 25px;">
-                                <a href="tel:${phoneNumber}" style="text-decoration: none; color: #ffffff; font-family: Arial, sans-serif; font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 2px;">
+                                <a href="tel:${safeQuotePhone(phoneNumber)}" style="text-decoration: none; color: #ffffff; font-family: Arial, sans-serif; font-size: 12px; font-weight: bold; text-transform: uppercase; letter-spacing: 2px;">
                                   📞 Chiama Ora
                                 </a>
                               </td>
@@ -900,23 +916,23 @@ function generateQuoteHTML(data, options = {}) {
                     <table width="100%" cellpadding="0" cellspacing="0" border="0">
                       <tr>
                         <td align="center" style="padding-bottom: 12px;">
-                          <a href="${websiteEmotive}" style="text-decoration: none; color: #d4af37; font-family: Arial, sans-serif; font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; margin: 0 15px; display: inline-block;">
+                          <a href="${safeQuoteHref(websiteEmotive)}" style="text-decoration: none; color: #d4af37; font-family: Arial, sans-serif; font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; margin: 0 15px; display: inline-block;">
                             🌐 EMOTIVE Design
                           </a>
                           <font face="Arial, sans-serif" size="1" color="#666666">•</font>
-                          <a href="${websiteBoncordo}" style="text-decoration: none; color: #d4af37; font-family: Arial, sans-serif; font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; margin: 0 15px; display: inline-block;">
+                          <a href="${safeQuoteHref(websiteBoncordo)}" style="text-decoration: none; color: #d4af37; font-family: Arial, sans-serif; font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; margin: 0 15px; display: inline-block;">
                             🌐 Boncordo Arredi
                           </a>
                         </td>
                       </tr>
                       <tr>
                         <td align="center">
-                          <a href="${whatsappUrl}" style="text-decoration: none; color: #d4af37; font-family: Arial, sans-serif; font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; margin: 0 15px; display: inline-block;">
+                          <a href="${safeQuoteHref(whatsappUrl)}" style="text-decoration: none; color: #d4af37; font-family: Arial, sans-serif; font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; margin: 0 15px; display: inline-block;">
                             💬 WhatsApp
                           </a>
                           <font face="Arial, sans-serif" size="1" color="#666666">•</font>
-                          <a href="tel:${phoneNumber}" style="text-decoration: none; color: #d4af37; font-family: Arial, sans-serif; font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; margin: 0 15px; display: inline-block;">
-                            📞 ${phoneNumber}
+                          <a href="tel:${safeQuotePhone(phoneNumber)}" style="text-decoration: none; color: #d4af37; font-family: Arial, sans-serif; font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 1.5px; margin: 0 15px; display: inline-block;">
+                            📞 ${escapeQuoteText(phoneNumber)}
                           </a>
                         </td>
                       </tr>
@@ -927,7 +943,7 @@ function generateQuoteHTML(data, options = {}) {
                   <td align="center" style="padding-top: 20px;">
                     <font face="Arial, sans-serif" size="1" color="#666666" style="text-transform: uppercase; letter-spacing: 2px; line-height: 1.8;">
                       Ingegneria Commerciale per Format Ristorativi<br>
-                      <a href="${websiteEmotive}" style="color: #999999; text-decoration: none;">www.emotivedesign.it</a> • <a href="${websiteBoncordo}" style="color: #999999; text-decoration: none;">www.boncordoarredi.it</a>
+                      <a href="${safeQuoteHref(websiteEmotive)}" style="color: #999999; text-decoration: none;">www.emotivedesign.it</a> • <a href="${safeQuoteHref(websiteBoncordo)}" style="color: #999999; text-decoration: none;">www.boncordoarredi.it</a>
                     </font>
                   </td>
                 </tr>

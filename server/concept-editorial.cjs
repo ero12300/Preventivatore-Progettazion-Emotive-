@@ -71,7 +71,7 @@ async function requestProvider(p,input,ms,fetcher){
  try{return await Promise.race([work,new Promise(resolve=>{timer=setTimeout(()=>{controller.abort();resolve(null)},ms)})])}catch{return null}finally{clearTimeout(timer);controller.abort()}
 }
 async function generateFastConcept(input,{env=process.env,fetcher=fetch,budgetMs=4500,dryRun=false}={}){
- const reserve={text:escapeHTML(fallback(input)),source:dryRun?'fallback-dry-run':'fallback-editorial'};
+ const reserve={text:fallback(input),source:dryRun?'fallback-dry-run':'fallback-editorial'};
  // External inference must be enabled deliberately after verifying quota and cost.
  if(dryRun||env.EMOTIVE_CONCEPT_MODE!=='providers')return reserve;
  const list=providers(env),deadline=Date.now()+Math.min(4500,Math.max(1,Number(budgetMs)||4500));
@@ -79,7 +79,7 @@ async function generateFastConcept(input,{env=process.env,fetcher=fetch,budgetMs
   const remaining=deadline-Date.now();if(remaining<=0)break;
   const slice=i===0&&list.length>1?Math.max(1,Math.floor(remaining*0.65)):remaining;
   const result=await requestProvider(list[i],input,slice,fetcher);
-  if(result)return {text:escapeHTML(result),source:list[i].name};
+  if(result)return {text:result,source:list[i].name};
  }
  return reserve;
 }
