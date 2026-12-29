@@ -41,8 +41,7 @@ for (const [index, [name, subtitle, description]] of rows.entries()) {
     "Nome Progetto": name,
     "Titolo Format": subtitle,
     "Descrizione": description,
-    "Immagini": [],
-    "Video": [],
+    // Do not overwrite media restored by sync-format-media-to-firebase.mjs.
     "Stato": "Disponibile",
     "Tipologia": [],
     "Link Social Media": null,
