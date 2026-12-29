@@ -25,6 +25,7 @@ function isMeaningfulProjectDescription(value) {
  */
 function generateQuoteHTML(data) {
   const {
+    quoteNumber,
     clientName,
     companyName,
     vatNumber,
@@ -47,7 +48,10 @@ function generateQuoteHTML(data) {
     phoneNumber = '+39 345 227 5483'
   } = data;
 
-  const quoteId = `EM${Date.now().toString().slice(-8)}`;
+  const canonicalQuote = typeof quoteNumber === 'string' && /^PREV-[0-9]{4}-[0-9]{6}$/.test(quoteNumber)
+    ? quoteNumber
+    : '';
+  const quoteId = canonicalQuote || 'In preparazione';
   
   // Calcola prezzo originale (+50%)
   const originalPrice = totalPrice * 1.5;
@@ -659,13 +663,13 @@ function generateQuoteHTML(data) {
                           </font>
                         </td>
                       </tr>
-                      <tr>
+                      ${canonicalQuote ? `<tr>
                         <td align="center" style="padding-top: 15px;">
                           <font face="Arial, sans-serif" size="2" color="#666666">
-                            <strong>Causale:</strong> Attivazione ${quoteId} - ${clientName}
+                            <strong>Causale:</strong> Attivazione ${canonicalQuote} - ${clientName}
                           </font>
                         </td>
-                      </tr>
+                      </tr>` : ''}
                     </table>
                   </td>
                 </tr>

@@ -2891,6 +2891,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
 
     // Genera HTML email stile sito web moderno
     const htmlEmail = generateQuoteHTML({
+      quoteNumber,
       clientName: fullName,
       companyName,
       vatNumber,
@@ -2920,6 +2921,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
             'Generazione PDF preventivo',
             () =>
               generateQuotePDF({
+                quoteNumber,
                 clientName: fullName,
                 companyName,
                 vatNumber,
