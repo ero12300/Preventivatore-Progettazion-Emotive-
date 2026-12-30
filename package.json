@@ -33,8 +33,12 @@
     "test:p0-pdf": "node ./scripts/test-pdf-generation.cjs",
     "test:p0-e2e": "node ./scripts/test-e2e-funnel.cjs",
     "test:p0": "npm run test:p0-api && npm run test:p0-pdf",
-    "prebuild": "node scripts/test-showcase-airtable.mjs",
-    "test:showcase": "node scripts/test-showcase-airtable.mjs"
+    "prebuild": "npm run test:showcase",
+    "test:showcase": "node scripts/test-showcase-airtable.mjs && node scripts/test-showcase-sync.mjs",
+    "showcase:sync": "node scripts/sync-showcase-public-snapshot.mjs",
+    "showcase:sync:apply": "node scripts/sync-showcase-public-snapshot.mjs --apply",
+    "showcase:sync:legacy": "node scripts/sync-showcase-public-snapshot.mjs --from-legacy --apply",
+    "showcase:monitor": "node scripts/showcase-quota-monitor.mjs"
   },
   "dependencies": {
     "@sparticuz/chromium": "^143.0.4",

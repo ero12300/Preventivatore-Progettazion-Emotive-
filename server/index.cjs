@@ -1,4 +1,4 @@
-const path = require('path');
+﻿const path = require('path');
 const express = require('express');
 const Stripe = require('stripe');
 const dotenv = require('dotenv');
@@ -21,7 +21,7 @@ if (typeof STRIPE_SECRET_KEY === 'string' && /^sk_(test|live)_/.test(STRIPE_SECR
 if (!stripe) {
   const got = typeof STRIPE_SECRET_KEY === 'string' && STRIPE_SECRET_KEY.length > 0 ? 'presente-ma-non-valida' : 'assente';
   console.warn(
-    `Stripe non configurato: STRIPE_SECRET_KEY ${got}. Deve iniziare con sk_test_... o sk_live_.... Il server resta avviabile, ma il checkout non funzionerà.`
+    `Stripe non configurato: STRIPE_SECRET_KEY ${got}. Deve iniziare con sk_test_... o sk_live_.... Il server resta avviabile, ma il checkout non funzionerÃ .`
   );
 }
 
@@ -379,11 +379,11 @@ function createStripeClient() {
 
 stripe = createStripeClient();
 if (DRY_RUN_MODE) {
-  console.log('ℹ️ EMOTIVE dry run mode attivo: Gmail, Airtable, Stripe e Firebase sono simulati.');
+  console.log('â„¹ï¸ EMOTIVE dry run mode attivo: Gmail, Airtable, Stripe e Firebase sono simulati.');
 } else if (!stripe) {
   const got = typeof STRIPE_SECRET_KEY === 'string' && STRIPE_SECRET_KEY.length > 0 ? 'presente-ma-non-valida' : 'assente';
   console.warn(
-    `Stripe non configurato: STRIPE_SECRET_KEY ${got}. Deve iniziare con sk_test_... o sk_live_.... Il server resta avviabile, ma il checkout non funzionerà.`
+    `Stripe non configurato: STRIPE_SECRET_KEY ${got}. Deve iniziare con sk_test_... o sk_live_.... Il server resta avviabile, ma il checkout non funzionerÃ .`
   );
 }
 
@@ -392,12 +392,12 @@ if (AIRTABLE_TOKEN && AIRTABLE_BASE_ID) {
   try {
     Airtable.configure({ apiKey: AIRTABLE_TOKEN });
     airtableBase = Airtable.base(AIRTABLE_BASE_ID);
-    console.log('✅ Airtable configurato correttamente');
+    console.log('âœ… Airtable configurato correttamente');
   } catch (err) {
-    console.warn('⚠️ Errore configurazione Airtable:', err.message);
+    console.warn('âš ï¸ Errore configurazione Airtable:', err.message);
   }
 } else {
-  console.warn('⚠️ Airtable non configurato (token o base ID mancanti)');
+  console.warn('âš ï¸ Airtable non configurato (token o base ID mancanti)');
 }
 
 // Funzione per salvare cliente in Airtable
@@ -413,7 +413,7 @@ async function saveToAirtable(data) {
   }
 
   if (!airtableBase) {
-    console.warn('⚠️ Airtable non configurato, skip salvataggio');
+    console.warn('âš ï¸ Airtable non configurato, skip salvataggio');
     return null;
   }
 
@@ -471,7 +471,7 @@ async function saveToAirtable(data) {
         );
         const recId = record?.[0]?.id || null;
         if (recId) {
-          console.log(`✅ Cliente salvato in Airtable: ${fullName || email} (ID: ${recId})`);
+          console.log(`âœ… Cliente salvato in Airtable: ${fullName || email} (ID: ${recId})`);
           return recId;
         }
       } catch (attemptErr) {
@@ -480,7 +480,7 @@ async function saveToAirtable(data) {
     }
     throw lastError || new Error('Nessun mapping campi Airtable compatibile.');
   } catch (err) {
-    console.error('❌ Errore salvataggio Airtable:', err?.message || err);
+    console.error('âŒ Errore salvataggio Airtable:', err?.message || err);
     return null;
   }
 }
@@ -488,10 +488,10 @@ async function saveToAirtable(data) {
 /**
  * Adapter schemi Airtable per l'upsert clienti.
  *
- * La destinazione canonica NON è quella storica ("Nome cliente"): è la tabella
+ * La destinazione canonica NON Ã¨ quella storica ("Nome cliente"): Ã¨ la tabella
  * indicata dalle ENV di produzione (LISTA CLIENTI ISCRITTI AL MODULO), i cui
  * campi reali sono Name / Cognome / Telefono / Email / Richiesta.
- * Usiamo gli ID dei campi, così un rename successivo non rompe la scrittura.
+ * Usiamo gli ID dei campi, cosÃ¬ un rename successivo non rompe la scrittura.
  */
 const AIRTABLE_CLIENT_SCHEMAS = [
   {
@@ -519,7 +519,7 @@ const AIRTABLE_CLIENT_SCHEMAS = [
       phone: 'fldbhcbNJJsv8GZFJ',      // Telefono
       notes: 'fld4ouGQHiBClGi76',      // Note
       brand: 'fldCtEp8lX7roM6dU',      // Brand
-      city: 'fld8VYVILry1Bkzvb',       // Città
+      city: 'fld8VYVILry1Bkzvb',       // CittÃ 
       status: 'fldc0Sxo7cdZh0s3o',     // Stato cliente
     },
   },
@@ -993,7 +993,7 @@ async function getPricingRuleForMq(squareMeters) {
       if (Array.isArray(rows) && rows[0]) return rows[0];
     }
   } catch (err) {
-    console.warn('⚠️ Pricing Firebase non disponibile, uso listino default:', err?.message || err);
+    console.warn('âš ï¸ Pricing Firebase non disponibile, uso listino default:', err?.message || err);
   }
   return getDefaultPricingRuleForMq(squareMeters);
 }
@@ -1463,7 +1463,7 @@ function sanitizeConceptReport(text, clientName, businessType) {
     .replace(/\[Il tuo nome\]/gi, '')
     .replace(/\[Il tuo ruolo\]/gi, '')
     .replace(/\[Il tuo contatto\]/gi, '')
-    .replace(/\bprogetto\s+["“][^"”]+["”]/gi, `progetto ${fallbackBusinessType}`)
+    .replace(/\bprogetto\s+["â€œ][^"â€]+["â€]/gi, `progetto ${fallbackBusinessType}`)
     .replace(/\b[A-Z][a-z]+ Luxury\b/g, fallbackBusinessType)
     .replace(/Cordiali saluti[,:\s]*/gi, '')
     .trim();
@@ -1651,7 +1651,7 @@ async function generateConceptReport(input) {
     try {
       return await generateHuggingFaceConceptReport(input);
     } catch (huggingFaceErr) {
-      console.warn('⚠️ HuggingFace non disponibile, uso fallback immediato:', huggingFaceErr?.message || huggingFaceErr);
+      console.warn('âš ï¸ HuggingFace non disponibile, uso fallback immediato:', huggingFaceErr?.message || huggingFaceErr);
       return buildFallbackConceptResult(input, 'fallback-after-huggingface-error');
     }
   }
@@ -1659,19 +1659,19 @@ async function generateConceptReport(input) {
   try {
     return await generateMiniMaxConceptReport(input);
   } catch (minimaxErr) {
-    console.warn('⚠️ MiniMax non disponibile, provo Gemini:', minimaxErr?.message || minimaxErr);
+    console.warn('âš ï¸ MiniMax non disponibile, provo Gemini:', minimaxErr?.message || minimaxErr);
   }
 
   try {
     return await generateGeminiConceptReport(input);
   } catch (geminiErr) {
-    console.warn('⚠️ Gemini non disponibile, provo HuggingFace:', geminiErr?.message || geminiErr);
+    console.warn('âš ï¸ Gemini non disponibile, provo HuggingFace:', geminiErr?.message || geminiErr);
   }
 
   try {
     return await generateHuggingFaceConceptReport(input);
   } catch (huggingFaceErr) {
-    console.warn('⚠️ HuggingFace non disponibile, uso fallback immediato:', huggingFaceErr?.message || huggingFaceErr);
+    console.warn('âš ï¸ HuggingFace non disponibile, uso fallback immediato:', huggingFaceErr?.message || huggingFaceErr);
     return buildFallbackConceptResult(input, 'fallback-after-provider-chain');
   }
 }
@@ -1683,13 +1683,12 @@ app.get('/api/health', (_req, res) => {
 app.get('/api/projects/showcase', async (_req, res) => {
   try {
     if (DRY_RUN_MODE) {
-      // Vetrina simulata: in produzione il routing Vercel serve api/projects/showcase.mjs
-      // (Firebase, 9 progetti reali). Qui serve solo a rendere il collaudo locale veritiero.
+      // Vetrina simulata solo in modalita dry-run per il collaudo locale.
       const projects = Array.from({ length: 9 }, (_, i) => ({
         id: `dry-showcase-${i + 1}`,
         name: `Progetto Demo ${i + 1}`,
         subtitle: 'Format & Concept',
-        description: 'Progetto dimostrativo generato in modalità dry-run per il collaudo della vetrina.',
+        description: 'Progetto dimostrativo generato in modalita dry-run per il collaudo della vetrina.',
         imageUrl: null,
         status: 'Disponibile',
         typology: ['Ristorante'],
@@ -1697,59 +1696,20 @@ app.get('/api/projects/showcase', async (_req, res) => {
       }));
       return res.json({ ok: true, count: projects.length, projects, source: { provider: 'dry_run' } });
     }
-    const token = String(process.env.AIRTABLE_API_KEY || process.env.AIRTABLE_PAT || '').trim();
-    const baseId = String(process.env.AIRTABLE_SHOWCASE_BASE_ID || process.env.AIRTABLE_BASE_ID || 'appdcjcuFRV9Bx41N').trim();
-    const tableId = String(process.env.AIRTABLE_SHOWCASE_TABLE_ID || 'tblHKASIDUkJ69y9a').trim();
-    const viewId = String(process.env.AIRTABLE_SHOWCASE_VIEW_ID || 'viwN7Qe0qG6ekRsnF').trim();
-    if (!token) {
-      return res.status(503).json({ ok: false, message: 'AIRTABLE_API_KEY mancante.' });
-    }
-    const params = new URLSearchParams({ view: viewId, maxRecords: '18' });
-    const response = await fetch(
-      `https://api.airtable.com/v0/${baseId}/${encodeURIComponent(tableId)}?${params.toString()}`,
-      { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } }
-    );
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      return res.status(response.status).json({
-        ok: false,
-        message: data?.error?.message || `Airtable error ${response.status}`,
-      });
-    }
-    const projects = (Array.isArray(data.records) ? data.records : []).map((record) => {
-      const fields = record.fields || {};
-      const images = Array.isArray(fields.Immagini) ? fields.Immagini : [];
-      const first = images[0] || null;
-      const imageUrl =
-        first?.thumbnails?.large?.url ||
-        first?.thumbnails?.full?.url ||
-        first?.url ||
-        null;
-      const description = String(fields['Descrizione '] || fields.Descrizione || '')
-        .replace(/\*\*([^*]+)\*\*/g, '$1')
-        .replace(/\n+/g, ' ')
-        .trim()
-        .slice(0, 420);
-      return {
-        id: record.id,
-        name: String(fields['Nome Progetto'] || 'Progetto Emotive'),
-        subtitle: String(fields['Titolo Format'] || ''),
-        description,
-        imageUrl,
-        status: fields.Stato ? String(fields.Stato) : null,
-        typology: Array.isArray(fields.Tipologia) ? fields.Tipologia : [],
-        socialUrl: fields['Link Social Media'] ? String(fields['Link Social Media']) : null,
-      };
-    });
-    return res.json({ ok: true, count: projects.length, projects });
+    // Stessa logica della funzione Vercel api/projects/showcase.mjs:
+    // snapshot Firebase verificato + ultimo snapshot valido, mai Airtable per visitatore.
+    const { resolveShowcase } = await import('../api/projects/showcase.mjs');
+    const { projects, source } = await resolveShowcase();
+    return res.json({ ok: true, count: projects.length, projects, fetchedAt: new Date().toISOString(), source });
   } catch (error) {
-    return res.status(500).json({
+    const code = /^SHOWCASE_[A-Z0-9_]+$/.test(String(error?.message)) ? error.message : 'SHOWCASE_UNAVAILABLE';
+    return res.status(503).json({
       ok: false,
-      message: error instanceof Error ? error.message : 'Errore showcase progetti',
+      code,
+      message: 'Vetrina temporaneamente non disponibile. Riprova tra poco.',
     });
   }
 });
-
 app.get('/api/auth/session-role', async (req, res) => {
   try {
     const authHeader = String(req.headers.authorization || '');
@@ -1890,7 +1850,7 @@ app.get('/api/pricing/rules', async (_req, res) => {
           'select=id,name,min_mq,max_mq,base_price_ex_vat,priority,is_active,valid_from,valid_to&is_active=eq.true&order=min_mq.asc'
         );
       } catch (err) {
-        console.warn('⚠️ Lettura fasce Firebase fallita, uso listino default:', err?.message || err);
+        console.warn('âš ï¸ Lettura fasce Firebase fallita, uso listino default:', err?.message || err);
       }
     }
     const rules = Array.isArray(rows) && rows.length ? rows : DEFAULT_PRICING_RULES;
@@ -2055,7 +2015,7 @@ app.post('/api/admin/partners/upsert', async (req, res) => {
       return res.status(400).json({ ok: false, message: 'Dati partner non validi.' });
     }
     if (isActive && !isValidEmail(email)) {
-      return res.status(400).json({ ok: false, message: 'Email partner obbligatoria e valida quando il partner è attivo.' });
+      return res.status(400).json({ ok: false, message: 'Email partner obbligatoria e valida quando il partner Ã¨ attivo.' });
     }
 
     const payload = {
@@ -2219,7 +2179,7 @@ app.post('/api/admin/partner-commissions/pay', async (req, res) => {
       return res.status(404).json({ ok: false, message: 'Commissione non trovata.' });
     }
     if (String(commission.status || '').toLowerCase() === 'paid') {
-      return res.json({ ok: true, message: 'Commissione già pagata.', commissionId });
+      return res.json({ ok: true, message: 'Commissione giÃ  pagata.', commissionId });
     }
     const partner = await getPartnerById(commission.partner_id);
     if (!partner?.id) {
@@ -2272,7 +2232,7 @@ app.post('/api/admin/partner-commissions/pay', async (req, res) => {
           subject: `Pagamento commissione completato - ${partner.code || 'PARTNER'}`,
           text:
             `Ciao ${partner.display_name || 'Partner'},\n\n` +
-            `il pagamento della tua commissione è stato completato.\n` +
+            `il pagamento della tua commissione Ã¨ stato completato.\n` +
             `Importo: EUR ${Number(commission.amount_eur || 0).toFixed(2)}\n` +
             `Metodo: ${requestedMethod}\n` +
             `Riferimento: ${finalReference || 'n/d'}\n` +
@@ -2280,7 +2240,7 @@ app.post('/api/admin/partner-commissions/pay', async (req, res) => {
             `EMOTIVE`,
         });
       } catch (mailErr) {
-        console.warn('⚠️ Email conferma payout partner non inviata:', mailErr?.message || mailErr);
+        console.warn('âš ï¸ Email conferma payout partner non inviata:', mailErr?.message || mailErr);
       }
     }
 
@@ -2473,7 +2433,7 @@ app.post('/api/stripe/create-checkout-session', async (req, res) => {
             currency: 'eur',
             unit_amount: amountCents,
             product_data: {
-              name: 'Acconto Protocollo EMOTIVE®',
+              name: 'Acconto Protocollo EMOTIVEÂ®',
               description: `Attivazione (${FIXED_CLIENT_DEPOSIT_PERCENT}% + IVA) - ${clientName || 'Cliente'}`,
             },
           },
@@ -2662,7 +2622,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
     // con opzione bonifico (no hard-fail commerciale).
     let stripeUrl = '';
     if (!stripe) {
-      console.warn('⚠️ Stripe non configurato: invio preventivo senza link pagamento Stripe.');
+      console.warn('âš ï¸ Stripe non configurato: invio preventivo senza link pagamento Stripe.');
     } else {
       try {
         const amountCents = Math.round((effectiveDepositTotal || 0) * 100);
@@ -2679,7 +2639,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
                     currency: 'eur',
                     unit_amount: amountCents,
                     product_data: {
-                      name: 'Acconto Protocollo EMOTIVE®',
+                      name: 'Acconto Protocollo EMOTIVEÂ®',
                       description: `${fullName} - ${businessType || ''} - ${location || ''}`,
                     },
                   },
@@ -2703,9 +2663,9 @@ app.post('/api/gmail/send-quote', async (req, res) => {
           STRIPE_OPERATION_TIMEOUT_MS
         );
         stripeUrl = paymentLink.url;
-        console.log(`✅ Link pagamento creato (valido ${PAYMENT_LINK_VALID_HOURS} ore): ${stripeUrl}`);
+        console.log(`âœ… Link pagamento creato (valido ${PAYMENT_LINK_VALID_HOURS} ore): ${stripeUrl}`);
       } catch (stripeErr) {
-        console.warn('⚠️ Impossibile creare Payment Link Stripe, continuo invio senza Stripe:', stripeErr.message);
+        console.warn('âš ï¸ Impossibile creare Payment Link Stripe, continuo invio senza Stripe:', stripeErr.message);
       }
     }
 
@@ -2755,7 +2715,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
         timestamp_utc: preventivo.timestamp,
       });
       if (firebaseResult?.ok) {
-        console.log(`✅ Sincronizzato con Firebase: ${preventivo.id}`);
+        console.log(`âœ… Sincronizzato con Firebase: ${preventivo.id}`);
       }
       if (referralCodeForTracking) {
         const referralResult = await createPartnerReferralAndCommission({
@@ -2771,7 +2731,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
           },
         });
         if (referralResult?.ok) {
-          console.log(`✅ Referral/commissione registrati (${referralCodeForTracking})`);
+          console.log(`âœ… Referral/commissione registrati (${referralCodeForTracking})`);
           if (
             referralResult.partnerEmail &&
             referralResult.commissionId &&
@@ -2784,7 +2744,7 @@ app.post('/api/gmail/send-quote', async (req, res) => {
                 subject: `Nuova commissione registrata - ${referralResult.partnerCode || 'PARTNER'}`,
                 text:
                   `Ciao ${referralResult.partnerName || 'Partner'},\n\n` +
-                  `il tuo codice referral ${referralResult.partnerCode || referralCodeForTracking} è stato utilizzato con successo.\n` +
+                  `il tuo codice referral ${referralResult.partnerCode || referralCodeForTracking} Ã¨ stato utilizzato con successo.\n` +
                   `Cliente: ${fullName}\n` +
                   `Preventivo: ${quoteNumber}\n` +
                   `Importo commissione: EUR ${Number(referralResult.commissionAmountEur || 0).toFixed(2)}\n` +
@@ -2792,9 +2752,9 @@ app.post('/api/gmail/send-quote', async (req, res) => {
                   `Trovi lo storico completo nella dashboard partner.\n\n` +
                   `EMOTIVE`,
               });
-              console.log(`✅ Notifica email partner inviata a ${referralResult.partnerEmail}`);
+              console.log(`âœ… Notifica email partner inviata a ${referralResult.partnerEmail}`);
             } catch (notifyErr) {
-              console.warn('⚠️ Notifica partner non inviata:', notifyErr?.message || notifyErr);
+              console.warn('âš ï¸ Notifica partner non inviata:', notifyErr?.message || notifyErr);
             }
           }
           if (isValidEmail(LEAD_NOTIFICATION_EMAIL)) {
@@ -2815,15 +2775,15 @@ app.post('/api/gmail/send-quote', async (req, res) => {
                   `Stato: pending\n\n` +
                   `Evento tracciato su Firebase.`,
               });
-              console.log(`✅ Notifica referral admin inviata a ${LEAD_NOTIFICATION_EMAIL}`);
+              console.log(`âœ… Notifica referral admin inviata a ${LEAD_NOTIFICATION_EMAIL}`);
             } catch (adminNotifyErr) {
-              console.warn('⚠️ Notifica referral admin non inviata:', adminNotifyErr?.message || adminNotifyErr);
+              console.warn('âš ï¸ Notifica referral admin non inviata:', adminNotifyErr?.message || adminNotifyErr);
             }
           }
         }
       }
     } catch (firebaseErr) {
-      console.warn('⚠️ Errore sincronizzazione Firebase (send-quote):', firebaseErr.message);
+      console.warn('âš ï¸ Errore sincronizzazione Firebase (send-quote):', firebaseErr.message);
     }
 
     try {
@@ -2844,10 +2804,10 @@ app.post('/api/gmail/send-quote', async (req, res) => {
         source: 'preventivatore_send_quote',
       });
       if (crmBridgeResult?.ok) {
-        console.log(`✅ Bridge CRM preventivo completato: practice ${crmBridgeResult.practiceId} (${crmBridgeResult.referenceCode})`);
+        console.log(`âœ… Bridge CRM preventivo completato: practice ${crmBridgeResult.practiceId} (${crmBridgeResult.referenceCode})`);
       }
     } catch (crmBridgeErr) {
-      console.warn('⚠️ Errore bridge CRM (send-quote):', crmBridgeErr?.message || crmBridgeErr);
+      console.warn('âš ï¸ Errore bridge CRM (send-quote):', crmBridgeErr?.message || crmBridgeErr);
     }
 
     try {
@@ -2868,10 +2828,10 @@ app.post('/api/gmail/send-quote', async (req, res) => {
         quoteNumber,
       });
       if (airtableSync?.id) {
-        console.log(`âœ… Preventivo associato al cliente Airtable: ${airtableSync.id}`);
+        console.log(`Ã¢Å“â€¦ Preventivo associato al cliente Airtable: ${airtableSync.id}`);
       }
     } catch (airtableErr) {
-      console.warn('âš ï¸ Errore sync Airtable (send-quote):', airtableErr?.message || airtableErr);
+      console.warn('Ã¢Å¡Â Ã¯Â¸Â Errore sync Airtable (send-quote):', airtableErr?.message || airtableErr);
     }
 
     const conceptResult = await generateConceptReport({
@@ -2884,9 +2844,9 @@ app.post('/api/gmail/send-quote', async (req, res) => {
     });
     const conceptReportText = sanitizeConceptReport(conceptResult.text, fullName, businessType);
     if (String(conceptResult.source || '').startsWith('fallback')) {
-      console.log(`ℹ️ Relazione concept fallback usata (${conceptResult.source}, ${conceptVariant})`);
+      console.log(`â„¹ï¸ Relazione concept fallback usata (${conceptResult.source}, ${conceptVariant})`);
     } else {
-      console.log(`✅ Relazione concept generata (${conceptResult.source}, ${conceptVariant})`);
+      console.log(`âœ… Relazione concept generata (${conceptResult.source}, ${conceptVariant})`);
     }
 
     // Genera HTML email stile sito web moderno
@@ -2972,8 +2932,8 @@ app.post('/api/gmail/send-quote', async (req, res) => {
         attachments,
       });
 
-    console.log(`✅ Email HTML + PDF inviata! ID: ${data.id}`);
-    console.log(`📧 Controlla la casella di ${to}`);
+    console.log(`âœ… Email HTML + PDF inviata! ID: ${data.id}`);
+    console.log(`ðŸ“§ Controlla la casella di ${to}`);
 
     } catch (emailErr) {
       if (!SOFT_FAIL_QUOTE_DELIVERY) {
@@ -3006,9 +2966,9 @@ app.post('/api/gmail/send-quote', async (req, res) => {
             `Message id: ${data.id || 'n/d'}\n` +
             `${deliveryWarnings.length ? `Warning: ${deliveryWarnings.join(' | ')}\n` : ''}`,
         });
-        console.log(`✅ Notifica interna invio preventivo a ${LEAD_NOTIFICATION_EMAIL}`);
+        console.log(`âœ… Notifica interna invio preventivo a ${LEAD_NOTIFICATION_EMAIL}`);
       } catch (internalErr) {
-        console.warn('⚠️ Notifica interna post-invio preventivo non inviata:', internalErr?.message || internalErr);
+        console.warn('âš ï¸ Notifica interna post-invio preventivo non inviata:', internalErr?.message || internalErr);
       }
     }
     
@@ -3163,10 +3123,10 @@ app.post('/api/leads/save', async (req, res) => {
         timestamp_utc: newLead.timestamp,
       });
       if (firebaseResult?.ok) {
-        console.log(`✅ Lead sincronizzato con Firebase: ${newLead.id}`);
+        console.log(`âœ… Lead sincronizzato con Firebase: ${newLead.id}`);
       }
     } catch (firebaseErr) {
-      console.warn('⚠️ Errore sincronizzazione Firebase (lead-save):', firebaseErr.message);
+      console.warn('âš ï¸ Errore sincronizzazione Firebase (lead-save):', firebaseErr.message);
     }
 
     try {
@@ -3186,10 +3146,10 @@ app.post('/api/leads/save', async (req, res) => {
         source: 'preventivatore_lead_save',
       });
       if (crmBridgeResult?.ok) {
-        console.log(`✅ Bridge CRM lead allineato: client ${crmBridgeResult.clientId}`);
+        console.log(`âœ… Bridge CRM lead allineato: client ${crmBridgeResult.clientId}`);
       }
     } catch (crmBridgeErr) {
-      console.warn('⚠️ Errore bridge automatico verso CRM:', crmBridgeErr?.message || crmBridgeErr);
+      console.warn('âš ï¸ Errore bridge automatico verso CRM:', crmBridgeErr?.message || crmBridgeErr);
     }
 
     if (isValidEmail(LEAD_NOTIFICATION_EMAIL)) {
@@ -3214,13 +3174,13 @@ app.post('/api/leads/save', async (req, res) => {
             `I dati sono stati inviati a Firebase e Airtable.`,
         });
       } catch (notifyErr) {
-        console.warn('⚠️ Notifica nuovo lead non inviata:', notifyErr?.message || notifyErr);
+        console.warn('âš ï¸ Notifica nuovo lead non inviata:', notifyErr?.message || notifyErr);
       }
     }
     
-    console.log(`✅ Lead salvato: ${fullName} (${email})`);
+    console.log(`âœ… Lead salvato: ${fullName} (${email})`);
     if (airtableId) {
-      console.log(`✅ Sincronizzato con Airtable ID: ${airtableId}`);
+      console.log(`âœ… Sincronizzato con Airtable ID: ${airtableId}`);
     }
     
     res.json({
