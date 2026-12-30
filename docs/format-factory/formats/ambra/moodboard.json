@@ -1,0 +1,200 @@
+{
+  "formatId": "ambra",
+  "title": "AMBRA",
+  "conceptLine": "AMBRA | Cocktail & Wine Lounge",
+  "rule": "60% fondo/colore e pietra neutra, 25% legno e superfici scure, 15% accenti brillanti/ottone/luce (indicazione orientativa). Evitare oro specchiante diffuso e luce fredda.",
+  "palette": [
+    {
+      "code": "AM-C01",
+      "label": "Bordeaux pareti / soffitto",
+      "hex": "#60232B",
+      "finish": "opaco lavabile, campione 50×50 cm, luce reale",
+      "note": "Target visivo, non codice campionato"
+    },
+    {
+      "code": "AM-C02",
+      "label": "Vino intenso",
+      "hex": "#461C25",
+      "finish": "fondali profondi, tende, panca",
+      "note": "Target visivo"
+    },
+    {
+      "code": "AM-C03",
+      "label": "Velluto prugna",
+      "hex": "#754452",
+      "finish": "sedute, campioni contract, verificare resa direzionale",
+      "note": "Target visivo"
+    },
+    {
+      "code": "AM-C04",
+      "label": "Noce caldo",
+      "hex": "#765033",
+      "finish": "venatura verticale coordinata, finitura satinata",
+      "note": "Target visivo"
+    },
+    {
+      "code": "AM-C05",
+      "label": "Ambra / miele",
+      "hex": "#D89A47",
+      "finish": "effetto onice e luce decorativa",
+      "note": "Target visivo"
+    },
+    {
+      "code": "AM-C06",
+      "label": "Pietra beige",
+      "hex": "#C3B29D",
+      "finish": "pavimento, zoccolature e colonne; opaco",
+      "note": "Target visivo"
+    },
+    {
+      "code": "AM-C07",
+      "label": "Nero grafite",
+      "hex": "#222222",
+      "finish": "metallo, top, infissi; valutare lucido vs opaco",
+      "note": "Target visivo"
+    },
+    {
+      "code": "AM-C08",
+      "label": "Ottone caldo",
+      "hex": "#A98651",
+      "finish": "borchie, terminali gambe, profili; satinato",
+      "note": "Target visivo"
+    },
+    {
+      "code": "AM-C09",
+      "label": "Avorio naturale",
+      "hex": "#E2DAD0",
+      "finish": "colonne e dettaglio chiaro/soglie",
+      "note": "Target visivo"
+    }
+  ],
+  "materials": [
+    {
+      "id": "AM-M01",
+      "element": "Fronte banco noce",
+      "proposal": "MDF impiallacciato noce o multistrato rivestito; bordi e trattamenti per impiego commerciale"
+    },
+    {
+      "id": "AM-M02",
+      "element": "Supporto e ossatura",
+      "proposal": "Telaio acciaio verniciato + pannelli tecnici resistenti a umidità, removibili; zone bagnate protette"
+    },
+    {
+      "id": "AM-M03",
+      "element": "Top banco nero",
+      "proposal": "Pietra naturale/quarzo o lastra sinterizzata nera con bordo lavorato, appoggi e giunti progettati"
+    },
+    {
+      "id": "AM-M04",
+      "element": "Retrobar effetto onice",
+      "proposal": "Pietra translucida verificata o pannello tecnico retroilluminabile con grafica lapidea"
+    },
+    {
+      "id": "AM-M05",
+      "element": "Top tavoli miele",
+      "proposal": "Gres effetto onice/beige oro, cornice legno e sottofondo stabile"
+    },
+    {
+      "id": "AM-M06",
+      "element": "Profili metallo",
+      "proposal": "Acciaio antracite verniciato e accessori ottone satinato/PVD o finitura simil-ottone"
+    },
+    {
+      "id": "AM-M07",
+      "element": "Sedute/panca",
+      "proposal": "Tessuto vellutato contract, imbottitura e struttura da costruttore"
+    },
+    {
+      "id": "AM-M08",
+      "element": "Pavimento e rivestimento colonne",
+      "proposal": "Gres beige pietra/travertino, rettificato; formato da schema posa"
+    },
+    {
+      "id": "AM-M09",
+      "element": "Pittura",
+      "proposal": "Idropittura lavabile opaca vino, primer conforme al fondo"
+    },
+    {
+      "id": "AM-M10",
+      "element": "Tende",
+      "proposal": "Tessuto bordeaux pesante contract, binario con accessibilità manutentiva"
+    },
+    {
+      "id": "AM-M11",
+      "element": "Specchio e vetrate",
+      "proposal": "Vetri/specchi di sicurezza adeguati, pellicola satinata con lettering personalizzato"
+    },
+    {
+      "id": "AM-M12",
+      "element": "Luce",
+      "proposal": "Strip LED calda in profili dissipanti, diffusore continuo; faretti neri orientabili; dimmer"
+    },
+    {
+      "id": "AM-M13",
+      "element": "Interno operativo banco",
+      "proposal": "Fianchi/top di servizio e vasche inox idonei, accesso ai componenti e pulizia"
+    }
+  ],
+  "decorReferences": [
+    {
+      "use": "Frontale banco e cornici",
+      "code": "H3734 ST9",
+      "decor": "Noce Digione naturale, opaco",
+      "url": "https://www.egger.com/it/mobili-arredamento-dinterni/decori/H3734_9"
+    },
+    {
+      "use": "Frontale alternativo più scuro",
+      "code": "H1307 ST19",
+      "decor": "Noce Warmia marrone",
+      "url": "https://www.egger.com/it/mobili-arredamento-dinterni/decori/H1307_19"
+    },
+    {
+      "use": "Boiserie, pannelli e fondali",
+      "code": "U311 ST9",
+      "decor": "Rosso Borgogna, opaco",
+      "url": "https://www.egger.com/it/mobili-arredamento-dinterni/decori/U311_9?country=IT"
+    },
+    {
+      "use": "Top cliente nero — standard",
+      "code": "U999 ST76",
+      "decor": "Nero, effetto pietra ruvida opaca",
+      "url": "https://www.egger.com/it/mobili-arredamento-dinterni/decori/U999_76"
+    },
+    {
+      "use": "Top nero alternativo",
+      "code": "F206 ST9",
+      "decor": "Pietra grigia nera con venature bianche",
+      "url": "https://www.egger.com/it/mobili-arredamento-dinterni/decori/F206_9"
+    },
+    {
+      "use": "Tavoli e piani beige",
+      "code": "F030 ST75",
+      "decor": "Travertino Margalida, satinato",
+      "url": "https://www.egger.com/it/mobili-arredamento-dinterni/decori/F030_75"
+    },
+    {
+      "use": "Rivestimento verticale coordinato",
+      "code": "F037 ST76",
+      "decor": "Travertino Taormina",
+      "url": "https://www.egger.com/it/mobili-arredamento-dinterni/decori/F037_76"
+    },
+    {
+      "use": "Accenti decorativi opzionali",
+      "code": "F302 ST87",
+      "decor": "Ferro bronzo",
+      "url": "https://www.egger.com/it/mobili-arredamento-dinterni/decori/F302_87?country=IT"
+    }
+  ],
+  "moodKeywords": [
+    "bordeaux caldo",
+    "noce bruno",
+    "ambra e miele",
+    "archi e colonne chiare",
+    "lounge premium"
+  ],
+  "layoutHint": "Griglia editoriale: 1 immagine hero, 9 swatch palette con codice HEX orientativo, 6-8 materiali con campione fisico, regola compositiva 60/25/15.",
+  "imageRights": "third_party_reference",
+  "publicationAllowed": false,
+  "note": "Moodboard digitale interno: i colori sono target visivi, non codici campionati. Approvazione con campioni fisici in luce 2700–3000 K.",
+  "generatedAt": "2026-12-30T21:50:17.377Z"
+}

@@ -266,26 +266,56 @@ async function readSnapshotDoc(docId) {
 async function readPublicSnapshot() { return readSnapshotDoc("current"); }
 async function readLastGoodSnapshot() { return readSnapshotDoc("last_good"); }
 
+async function readPublishedFormats() {
+  try {
+    const { cert, getApps, initializeApp } = await import("firebase-admin/app");
+    const { getFirestore } = await import("firebase-admin/firestore");
+    const projectId = String(process.env.FIREBASE_PROJECT_ID || "").trim();
+    const clientEmail = String(process.env.FIREBASE_CLIENT_EMAIL || "").trim();
+    const privateKey = String(process.env.FIREBASE_PRIVATE_KEY || "").replace(/\\n/g, "\n").trim();
+    if (projectId !== "emotive-main" || !clientEmail || !privateKey) return [];
+    const app = getApps().find(a => a.name === "emotive-showcase") || initializeApp({ credential: cert({ projectId, clientEmail, privateKey }) }, "emotive-showcase");
+    const snap = await getFirestore(app).collection("emotive_format_factory_public").get();
+    return snap.docs.map(d => d.data()).filter(d => d?.published === true && d?.entry && typeof d.entry === "object").map(d => ({ ...d.entry, source: "format_factory" }));
+  } catch { return []; }
+}
+
+function withKind(project) {
+  return { ...project, kind: project.kind || "format_originale", kindLabel: project.kindLabel || labelForKind(project.kind || "format_originale") };
+}
+function labelForKind(kind) {
+  if (kind === "concept_in_sviluppo") return "Concept in sviluppo";
+  if (kind === "realizzazione") return "Realizzazione eseguita";
+  return "Format originale personalizzabile";
+}
+
 // Resolution order: fresh snapshot -> last known good snapshot -> (opt-in only) legacy Airtable.
 // Airtable is never queried while any valid snapshot exists.
 export async function resolveShowcase({
   read = readPublicSnapshot,
   readLastGood = readLastGoodSnapshot,
+  readFormats = readPublishedFormats,
   fetchLegacy = fetchAvailableFormats,
   now = Date.now(),
   allowLegacy = process.env.SHOWCASE_LEGACY_FALLBACK === "1"
 } = {}) {
+  const publishedFormats = async () => {
+    try { return (await readFormats()).map(withKind); } catch { return []; }
+  };
+  const mergeFormats = (projects, formats) => [...projects.map(withKind), ...formats];
   try {
     const snapshot = await read();
     const projects = mapPublishedSnapshot(snapshot, now);
-    return { projects, source: snapshotMeta(snapshot, now, "snapshot") };
+    const formats = await publishedFormats();
+    return { projects: mergeFormats(projects, formats), source: { ...snapshotMeta(snapshot, now, "snapshot"), publishedFormats: formats.length } };
   } catch {
     // Fresh snapshot missing/expired/invalid: fall through to the last good snapshot.
   }
   try {
     const lastGood = await readLastGood();
     const projects = mapPublishedSnapshot(lastGood, now, { allowStale: true });
-    return { projects, source: snapshotMeta(lastGood, now, "last-good-snapshot") };
+    const formats = await publishedFormats();
+    return { projects: mergeFormats(projects, formats), source: { ...snapshotMeta(lastGood, now, "last-good-snapshot"), publishedFormats: formats.length } };
   } catch {
     // No usable snapshot at all.
   }
@@ -293,7 +323,8 @@ export async function resolveShowcase({
   if (now < retryAfterMs) throw new Error("SHOWCASE_AIRTABLE_HTTP_429");
   try {
     const projects = await fetchLegacy();
-    return { projects, source: { provider: "airtable", table: "FORMAT", mode: "migration-fallback" } };
+    const formats = await publishedFormats();
+    return { projects: mergeFormats(projects, formats), source: { provider: "airtable", table: "FORMAT", mode: "migration-fallback", publishedFormats: formats.length } };
   } catch (error) {
     if (String(error?.message || "").startsWith("SHOWCASE_AIRTABLE_HTTP_429")) retryAfterMs = now + 30_000;
     throw error;

@@ -94,6 +94,20 @@ const InternalPortal: React.FC<InternalPortalProps> = ({ setView, role, userEmai
           </article>
 
           <article className="bg-[#0a0a0a] border border-white/10 p-6 space-y-4">
+            <p className="text-[10px] uppercase tracking-[0.24em] text-brand-gold font-black">Modulo 04</p>
+            <h2 className="text-white text-2xl font-black serif italic">Format Factory</h2>
+            <p className="text-sm text-gray-400 min-h-[96px]">
+              Dossier format (AMBRA), distinta base, fornitori, diritti immagini, stima parametrica, libreria CAD/DXF e workflow nuovi format.
+            </p>
+            <button
+              onClick={() => setView(AppView.FORMAT_FACTORY)}
+              className="btn-emotive-primary !py-3 !px-6 !text-[10px]"
+            >
+              Apri Format Factory
+            </button>
+          </article>
+
+          <article className="bg-[#0a0a0a] border border-white/10 p-6 space-y-4">
             <p className="text-[10px] uppercase tracking-[0.24em] text-brand-gold font-black">Modulo 03</p>
             <h2 className="text-white text-2xl font-black serif italic">Accessi e ruoli</h2>
             <p className="text-sm text-gray-400 min-h-[96px]">

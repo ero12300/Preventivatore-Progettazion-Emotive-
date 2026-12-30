@@ -1693,6 +1693,8 @@ app.get('/api/projects/showcase', async (_req, res) => {
         status: 'Disponibile',
         typology: ['Ristorante'],
         socialUrl: null,
+        kind: 'format_originale',
+        kindLabel: 'Format originale personalizzabile',
       }));
       return res.json({ ok: true, count: projects.length, projects, source: { provider: 'dry_run' } });
     }
@@ -3008,7 +3010,8 @@ app.post('/api/leads/save', async (req, res) => {
       depositPercentage,
       projectDescription,
       discountCode,
-      referralCode
+      referralCode,
+      formatId
     } = req.body || {};
     
     // Validazione minima
@@ -3053,6 +3056,7 @@ app.post('/api/leads/save', async (req, res) => {
       vatNumber: vatNumber || '',
       address: address || '',
       projectDescription: projectDescription || '',
+      formatId: typeof formatId === 'string' ? formatId.trim().slice(0, 80) : '',
       totalPrice: effectiveTotalPrice,
       depositPercentage: effectiveDepositPercentage,
       depositTotal: depositTotal,
@@ -3111,6 +3115,8 @@ app.post('/api/leads/save', async (req, res) => {
         source: 'lead-save',
         lead_source: 'web_form',
         funnel_step: 'lead_created',
+        formatId: typeof formatId === 'string' ? formatId.trim().slice(0, 80) : '',
+        format_id: typeof formatId === 'string' ? formatId.trim().slice(0, 80) : '',
         notes: '',
         metadata: {
           airtableId: airtableId || null,
@@ -3194,6 +3200,15 @@ app.post('/api/leads/save', async (req, res) => {
     console.error('Errore salvataggio lead:', err);
     res.status(500).json({ ok: false, message: 'Errore salvataggio lead.' });
   }
+});
+
+// ---------------------------------------------------------------- Format Factory
+require('./format-factory-routes.cjs')(app, {
+  isAdminAuthorized,
+  DRY_RUN_MODE,
+  getFirebaseDb,
+  firebaseSelect,
+  FIREBASE_QUOTES_COLLECTION,
 });
 
 // ---------------------------------------------------------------- API fallback

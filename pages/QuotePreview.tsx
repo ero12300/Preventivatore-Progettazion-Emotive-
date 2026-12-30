@@ -123,6 +123,8 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
             referralCode: ps.referralCode,
             totalPrice: ps.totalPrice,
             depositPercentage: ps.depositPercentage,
+            formatId: ps.formatId || undefined,
+            formatName: ps.formatName || undefined,
           }),
         });
 
@@ -163,6 +165,8 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
           referralCode: ps.referralCode,
           totalPrice: ps.totalPrice,
           depositPercentage: ps.depositPercentage,
+          formatId: ps.formatId || undefined,
+          formatName: ps.formatName || undefined,
           depositTotal: depTotal,
           remainingTotal: remTotal,
         }),

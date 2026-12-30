@@ -11,6 +11,7 @@ import AdminPricing from './pages/AdminPricing';
 import AuthPortal from './pages/AuthPortal';
 import PartnerDashboard from './pages/PartnerDashboard';
 import InternalPortal from './pages/InternalPortal';
+import FormatFactory from './pages/FormatFactory';
 import { firebaseAuth, isFirebaseAuthConfigured } from './lib/firebase';
 import { readJsonOrThrow } from './lib/api';
 
@@ -138,6 +139,10 @@ const App: React.FC = () => {
           );
         }
         return <AdminPricing setView={setView} />;
+      case AppView.FORMAT_FACTORY:
+        // Sezione riservata: il pannello richiede la chiave amministrativa e tutte
+        // le API Format Factory sono protette da ADMIN_PRICING_SECRET lato server.
+        return <FormatFactory setView={setView} />;
       case AppView.AUTH_PORTAL:
         return (
           <AuthPortal

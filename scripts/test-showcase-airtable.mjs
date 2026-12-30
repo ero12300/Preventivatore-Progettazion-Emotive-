@@ -64,23 +64,23 @@ assert.equal(mapPublishedSnapshot(expiredV2, now, { allowStale: true }).length, 
 
 let legacyCalls = 0;
 const legacyResult = [{ id: "recLegacy", name: "Legacy", images: [], videoUrl: null, status: "Disponibile", typology: [], socialUrl: null, subtitle: "", category: "", description: "", imageUrl: null }];
-let fromFirebase = await resolveShowcase({ read:async()=>snapshot, readLastGood:async()=>null, fetchLegacy:async()=>{legacyCalls++; throw Error("not allowed")}, now });
+let fromFirebase = await resolveShowcase({ readFormats: async()=>[],  read:async()=>snapshot, readLastGood:async()=>null, fetchLegacy:async()=>{legacyCalls++; throw Error("not allowed")}, now });
 assert.equal(fromFirebase.source.provider, "firebase");
 assert.equal(fromFirebase.source.mode, "snapshot");
 assert.equal(fromFirebase.source.stale, undefined);
 assert.equal(legacyCalls, 0);
-await assert.rejects(resolveShowcase({read:async()=>null, readLastGood:async()=>null, fetchLegacy:async()=>{legacyCalls++;return legacyResult},now,allowLegacy:false}),/NOT_READY/);
+await assert.rejects(resolveShowcase({ readFormats: async()=>[], read:async()=>null, readLastGood:async()=>null, fetchLegacy:async()=>{legacyCalls++;return legacyResult},now,allowLegacy:false}),/NOT_READY/);
 assert.equal(legacyCalls,0);
 // Fresh snapshot missing/expired -> last known good snapshot, still zero Airtable calls.
-const fromLastGood = await resolveShowcase({ read:async()=>{throw Error("missing")}, readLastGood:async()=>expiredV2, fetchLegacy:async()=>{legacyCalls++;throw Error("not allowed")}, now });
+const fromLastGood = await resolveShowcase({ readFormats: async()=>[],  read:async()=>{throw Error("missing")}, readLastGood:async()=>expiredV2, fetchLegacy:async()=>{legacyCalls++;throw Error("not allowed")}, now });
 assert.equal(fromLastGood.projects.length, 2);
 assert.equal(fromLastGood.source.mode, "last-good-snapshot");
 assert.equal(fromLastGood.source.stale, true);
 assert.equal(legacyCalls, 0);
-let fallback = await resolveShowcase({ read:async()=>null, readLastGood:async()=>null, fetchLegacy:async()=>{legacyCalls++;return legacyResult}, now, allowLegacy:true });
+let fallback = await resolveShowcase({ readFormats: async()=>[],  read:async()=>null, readLastGood:async()=>null, fetchLegacy:async()=>{legacyCalls++;return legacyResult}, now, allowLegacy:true });
 assert.equal(fallback.source.provider, "airtable");
 assert.equal(legacyCalls, 1);
-await assert.rejects(resolveShowcase({read:async()=>null, readLastGood:async()=>null, fetchLegacy:async()=>{throw Error("SHOWCASE_AIRTABLE_HTTP_429")},now,allowLegacy:true}),/429/);
-await assert.rejects(resolveShowcase({read:async()=>null, readLastGood:async()=>null, fetchLegacy:async()=>{legacyCalls++;return legacyResult},now:now+1,allowLegacy:true}),/429/);
+await assert.rejects(resolveShowcase({ readFormats: async()=>[], read:async()=>null, readLastGood:async()=>null, fetchLegacy:async()=>{throw Error("SHOWCASE_AIRTABLE_HTTP_429")},now,allowLegacy:true}),/429/);
+await assert.rejects(resolveShowcase({ readFormats: async()=>[], read:async()=>null, readLastGood:async()=>null, fetchLegacy:async()=>{legacyCalls++;return legacyResult},now:now+1,allowLegacy:true}),/429/);
 assert.equal(legacyCalls, 1);
 console.log("PASS snapshot: valid and empty, expiry, unapproved, duplicate and foreign media rejection, v2 local media/text-only, last-good fallback, Firebase-first with no Airtable, migration fallback, 429 cooldown");

@@ -21,7 +21,29 @@ export type ShowcaseProject = {
   status?: string | null;
   typology?: string[];
   socialUrl?: string | null;
+  kind?: 'format_originale' | 'concept_in_sviluppo' | 'realizzazione' | string;
+  kindLabel?: string;
+  classification?: string;
+  formatId?: string;
+  materials?: { id?: string; element?: string; proposal?: string }[];
+  characteristics?: string[];
 };
+
+const KIND_TABS: { id: string; label: string }[] = [
+  { id: 'all', label: 'Tutti' },
+  { id: 'format_originale', label: 'Format originali personalizzabili' },
+  { id: 'concept_in_sviluppo', label: 'Concept in sviluppo' },
+  { id: 'realizzazione', label: 'Realizzazioni eseguite' },
+];
+
+function requestQuoteFor(project: ShowcaseProject | null) {
+  if (!project) return;
+  try {
+    const payload = { id: project.formatId || project.id, name: displayName(project.name) };
+    sessionStorage.setItem('emotive_selected_format', JSON.stringify(payload));
+  } catch { /* sessionStorage non disponibile: il preventivatore resta comunque raggiungibile */ }
+  window.location.hash = `create-quote?format=${encodeURIComponent(project.formatId || project.id)}`;
+}
 
 function toEmbedVideoUrl(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -74,6 +96,7 @@ const ProjectShowcase: React.FC = () => {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [galleryIndex, setGalleryIndex] = useState(0);
+  const [kindFilter, setKindFilter] = useState<string>('all');
   const [portalReady, setPortalReady] = useState(false);
 
   useEffect(() => {
@@ -138,8 +161,14 @@ const ProjectShowcase: React.FC = () => {
 
   const closeDetail = () => setDetailId(null);
 
-  const active = projects.find((p) => p.id === activeId) || projects[0] || null;
+  const filtered = projects.filter((p) => kindFilter === 'all' || (p.kind || 'format_originale') === kindFilter);
+  const active = filtered.find((p) => p.id === activeId) || filtered[0] || null;
   const detail = projects.find((p) => p.id === detailId) || null;
+  const kindCounts = projects.reduce<Record<string, number>>((acc, p) => {
+    const k = p.kind || 'format_originale';
+    acc[k] = (acc[k] || 0) + 1;
+    return acc;
+  }, {});
   const gallery = projectGallery(detail);
   const safeGalleryIndex = gallery.length
     ? ((galleryIndex % gallery.length) + gallery.length) % gallery.length
@@ -320,6 +349,26 @@ const ProjectShowcase: React.FC = () => {
                     </div>
                   )}
 
+                  {Array.isArray(detail.characteristics) && detail.characteristics.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-[9px] font-black uppercase tracking-[0.24em] text-white/40">Caratteristiche</p>
+                      <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-white/75">
+                        {detail.characteristics.map((c, i) => <li key={i}>{c}</li>)}
+                      </ul>
+                    </div>
+                  )}
+
+                  {Array.isArray(detail.materials) && detail.materials.length > 0 && (
+                    <div className="space-y-2">
+                      <p className="text-[9px] font-black uppercase tracking-[0.24em] text-white/40">Materiali</p>
+                      <ul className="space-y-1.5 text-xs leading-relaxed text-white/75">
+                        {detail.materials.map((m, i) => (
+                          <li key={m.id || i}><span className="font-semibold text-brand-gold/90">{m.element}:</span> {m.proposal}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
                   {detail.socialUrl && (
                     <a
                       href={detail.socialUrl}
@@ -330,6 +379,14 @@ const ProjectShowcase: React.FC = () => {
                       Apri riferimento
                     </a>
                   )}
+
+                  <button
+                    type="button"
+                    onClick={() => { closeDetail(); requestQuoteFor(detail); }}
+                    className="btn-emotive-primary w-full !px-5 !py-3 !text-[10px]"
+                  >
+                    Richiedi preventivo
+                  </button>
                 </div>
               </div>
             </div>
@@ -360,9 +417,30 @@ const ProjectShowcase: React.FC = () => {
             Progetti e concept. <span className="text-brand-gold">Atmosfere che restano.</span>
           </h2>
           <p className="text-sm md:text-lg text-white/70 leading-relaxed max-w-2xl">
-            Una selezione live dei concept Emotive disponibili: clicca un format per aprire galleria
-            foto e scheda completa.
+            Format originali personalizzabili, concept in sviluppo e realizzazioni eseguite: clicca una scheda per
+            galleria, materiali e caratteristiche, oppure richiedi direttamente un preventivo.
           </p>
+        </div>
+
+        <div className="mb-8 flex flex-wrap gap-2" role="tablist" aria-label="Categorie vetrina">
+          {KIND_TABS.map((tab) => {
+            const count = tab.id === 'all' ? projects.length : (kindCounts[tab.id] || 0);
+            const selected = kindFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setKindFilter(tab.id)}
+                className={`rounded-full border px-4 py-2 text-[10px] font-black uppercase tracking-[0.16em] transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-gold ${
+                  selected ? 'border-brand-gold bg-brand-gold text-black' : 'border-white/20 text-white/75 hover:border-brand-gold/60 hover:text-brand-gold'
+                }`}
+              >
+                {tab.label} <span className="opacity-70">({count})</span>
+              </button>
+            );
+          })}
         </div>
 
         {loading && (
@@ -380,8 +458,11 @@ const ProjectShowcase: React.FC = () => {
         {!loading && !error && projects.length === 0 && (
           <p className="text-sm text-white/50">Nessun progetto disponibile in vetrina al momento.</p>
         )}
+        {!loading && !error && projects.length > 0 && filtered.length === 0 && (
+          <p className="text-sm text-white/50">Nessun format in questa categoria al momento.</p>
+        )}
 
-        {!loading && projects.length > 0 && (
+        {!loading && projects.length > 0 && filtered.length > 0 && (
           <div className="grid gap-5 lg:gap-8 lg:grid-cols-[1.15fr_0.85fr]">
             <article
               className="group relative min-h-[360px] lg:min-h-[480px] overflow-hidden rounded-xl border border-white/15 bg-[#0c0c0c] cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-gold"
@@ -405,11 +486,16 @@ const ProjectShowcase: React.FC = () => {
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-black via-black/55 to-transparent" />
               <div className="relative z-10 flex h-full min-h-[360px] lg:min-h-[480px] flex-col justify-end p-5 sm:p-8 lg:p-10 space-y-3">
-                {active?.status && (
-                  <span className="inline-flex w-fit border border-brand-gold/40 bg-black/50 px-3 py-1 text-[9px] font-black uppercase tracking-[0.28em] text-brand-gold">
-                    {active.status}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex w-fit border border-white/30 bg-black/50 px-3 py-1 text-[9px] font-black uppercase tracking-[0.24em] text-white/85">
+                    {active?.kindLabel || 'Format originale personalizzabile'}
                   </span>
-                )}
+                  {active?.status && (
+                    <span className="inline-flex w-fit border border-brand-gold/40 bg-black/50 px-3 py-1 text-[9px] font-black uppercase tracking-[0.28em] text-brand-gold">
+                      {active.status}
+                    </span>
+                  )}
+                </div>
                 <h3 className="serif text-3xl md:text-5xl font-bold text-white leading-tight break-words">
                   {displayName(active?.name)}
                 </h3>
@@ -423,14 +509,24 @@ const ProjectShowcase: React.FC = () => {
                     {active.description}
                   </p>
                 )}
-                <span className="inline-flex w-fit text-[10px] font-black uppercase tracking-[0.24em] text-brand-gold">
-                  {projectGallery(active).length ? 'Apri galleria →' : 'Scopri il concept →'}
-                </span>
+                <div className="flex flex-wrap items-center gap-4">
+                  <span className="inline-flex w-fit text-[10px] font-black uppercase tracking-[0.24em] text-brand-gold">
+                    {projectGallery(active).length ? 'Apri galleria →' : 'Scopri il concept →'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); requestQuoteFor(active); }}
+                    onKeyDown={(e) => e.stopPropagation()}
+                    className="btn-emotive-primary !px-5 !py-2.5 !text-[9px]"
+                  >
+                    Richiedi preventivo
+                  </button>
+                </div>
               </div>
             </article>
 
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 content-start lg:max-h-[640px] lg:overflow-y-auto lg:pr-1">
-              {projects.map((project) => {
+              {filtered.map((project) => {
                 const selected = project.id === active?.id;
                 return (
                   <button
