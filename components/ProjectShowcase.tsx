@@ -74,7 +74,6 @@ const ProjectShowcase: React.FC = () => {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [galleryIndex, setGalleryIndex] = useState(0);
-  const [detailLoading, setDetailLoading] = useState(false);
   const [portalReady, setPortalReady] = useState(false);
 
   useEffect(() => {
@@ -87,8 +86,8 @@ const ProjectShowcase: React.FC = () => {
       setError(null);
     }
     try {
-      const res = await fetch(`/api/projects/showcase?t=${Date.now()}`, { cache: 'no-store' });
-      const data = await res.json();
+      const res = await fetch("/api/projects/showcase", { headers: { Accept: "application/json" } });
+      const data = await res.json().catch(() => null);
       if (!res.ok || !data?.ok) {
         throw new Error(data?.message || 'Impossibile caricare la vetrina.');
       }
@@ -129,13 +128,12 @@ const ProjectShowcase: React.FC = () => {
     };
   }, [detailId]);
 
-  /** Apri subito con dati già in memoria; refetch Airtable in background. */
+  /** Dettaglio usa la galleria già caricata: non genera una seconda richiesta. */
   const openDetail = (id: string) => {
     setDetailId(id);
     setGalleryIndex(0);
     setActiveId(id);
-    setDetailLoading(true);
-    void fetchProjects({ quiet: true }).finally(() => setDetailLoading(false));
+
   };
 
   const closeDetail = () => setDetailId(null);
@@ -172,7 +170,6 @@ const ProjectShowcase: React.FC = () => {
                 <div className="min-w-0 space-y-1">
                   <p className="text-[9px] font-black uppercase tracking-[0.28em] text-brand-gold">
                     Concept Emotive
-                    {detailLoading ? ' · aggiornamento…' : ''}
                   </p>
                   <h3
                     id="showcase-detail-title"
@@ -372,9 +369,12 @@ const ProjectShowcase: React.FC = () => {
           <p className="text-sm text-white/50 uppercase tracking-[0.2em]">Caricamento progetti...</p>
         )}
         {error && !loading && (
-          <p className="rounded border border-red-500/30 bg-red-950/40 px-4 py-3 text-sm text-red-200">
-            {error}
-          </p>
+          <div role="alert" className="rounded border border-red-500/30 bg-red-950/40 px-4 py-3 text-sm text-red-200">
+            <p>{error}</p>
+            <button type="button" className="mt-3 btn-emotive-gold-soft" onClick={() => void fetchProjects()}>
+              Riprova
+            </button>
+          </div>
         )}
 
         {!loading && !error && projects.length === 0 && (
