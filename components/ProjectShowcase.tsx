@@ -280,7 +280,7 @@ const ProjectShowcase: React.FC = () => {
                   )}
 
                   {detail.description && (
-                    <p className="text-sm md:text-base leading-relaxed text-white/75">
+                    <p className="whitespace-pre-line break-words text-sm md:text-base leading-relaxed text-white/90">
                       {detail.description}
                     </p>
                   )}
@@ -384,7 +384,7 @@ const ProjectShowcase: React.FC = () => {
         {!loading && projects.length > 0 && (
           <div className="grid gap-5 lg:gap-8 lg:grid-cols-[1.15fr_0.85fr]">
             <article
-              className="group relative min-h-[360px] lg:min-h-[480px] overflow-hidden rounded-xl border border-white/15 bg-[#0c0c0c] cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-gold"
+              className="group relative lg:min-h-[480px] overflow-hidden rounded-xl border border-white/15 bg-[#0c0c0c] cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-gold"
               onClick={() => {
                 if (active) openDetail(active.id);
               }}
@@ -399,12 +399,12 @@ const ProjectShowcase: React.FC = () => {
               aria-label={active ? `Apri dettaglio ${active.name}` : 'Apri dettaglio'}
             >
               {active?.imageUrl ? (
-                <ShowcasePhoto key={active.id} src={active.imageUrl} alt={displayName(active.name)} className="absolute inset-0 h-full w-full object-cover opacity-90 transition duration-700 motion-safe:group-hover:scale-[1.03]" eager />
+                <ShowcasePhoto key={active.id} src={active.imageUrl} alt={displayName(active.name)} className="block h-56 sm:h-72 w-full object-cover lg:absolute lg:inset-0 lg:h-full lg:opacity-90 transition duration-700 motion-safe:group-hover:scale-[1.03]" eager />
               ) : (
                 <div className="absolute inset-0 bg-gradient-to-br from-[#1a1510] via-[#0a0a0a] to-[#2a2116]" aria-hidden="true" />
               )}
-              <div className="absolute inset-0 bg-gradient-to-t from-black via-black/55 to-transparent" />
-              <div className="relative z-10 flex h-full min-h-[360px] lg:min-h-[480px] flex-col justify-end p-5 sm:p-8 lg:p-10 space-y-3">
+              <div className="pointer-events-none absolute inset-0 hidden lg:block bg-gradient-to-t from-black via-black/80 to-black/20" />
+              <div className="relative z-10 flex lg:min-h-[480px] flex-col justify-end p-5 sm:p-8 lg:p-10 space-y-3">
                 {active?.status && (
                   <span className="inline-flex w-fit border border-brand-gold/40 bg-black/50 px-3 py-1 text-[9px] font-black uppercase tracking-[0.28em] text-brand-gold">
                     {active.status}
@@ -419,12 +419,12 @@ const ProjectShowcase: React.FC = () => {
                   </p>
                 )}
                 {active?.description && (
-                  <p className="max-w-2xl text-sm md:text-base text-white/75 leading-relaxed line-clamp-4">
+                  <p className="max-w-2xl whitespace-pre-line break-words text-sm md:text-base text-white/90 leading-relaxed">
                     {active.description}
                   </p>
                 )}
                 <span className="inline-flex w-fit text-[10px] font-black uppercase tracking-[0.24em] text-brand-gold">
-                  {projectGallery(active).length ? 'Apri galleria →' : 'Scopri il concept →'}
+                  {projectGallery(active).length ? 'Apri galleria e scheda →' : 'Leggi la scheda del concept →'}
                 </span>
               </div>
             </article>

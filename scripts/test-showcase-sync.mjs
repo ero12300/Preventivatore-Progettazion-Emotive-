@@ -210,6 +210,9 @@ try {
   const legacySnap = legacyDb.store.get("emotive_showcase_public/current");
   assert.equal(mapPublishedSnapshot(legacySnap, Date.now())[0].name, "TERRARAME");
   assert.equal(legacySnap.records[0].fields.Immagini.length, 0);
+  const legacyHealth = evaluateShowcaseHealth(await readShowcaseStatus(legacyDb), Date.now());
+  assert.equal(legacyHealth.severity, "critical");
+  assert.ok(legacyHealth.issues.includes("showcase_media_incomplete"));
   console.log("PASS legacy bootstrap: 9-record style text-only snapshot valid for schema v2");
 } finally {
   await rm(publicDir, { recursive: true, force: true });
@@ -228,6 +231,7 @@ try {
   assert.ok(evaluateShowcaseHealth({ status: { ok: false, errorCode: "SHOWCASE_AIRTABLE_QUOTA_EXCEEDED", quotaEvents: 1 }, current: { syncedAtMs: now - 3600_000 } }, now).issues.includes("airtable_quota_exceeded"));
   assert.ok(evaluateShowcaseHealth({ status: { ok: true }, current: { syncedAtMs: now - 30 * 3600_000 } }, now).issues.includes("snapshot_older_than_24h"));
   assert.ok(evaluateShowcaseHealth({ status: null, current: null, lastGood: null }, now).issues.includes("no_snapshot"));
+  assert.ok(evaluateShowcaseHealth({ status: { ok: true }, current: { syncedAtMs: now, projects: 9, missingCovers: 9, mediaStatus: "complete" } }, now).issues.includes("showcase_media_incomplete"));
   assert.ok(evaluateShowcaseHealth({ status: { ok: true }, current: null, lastGood: { syncedAtMs: now - 1000 } }, now).issues.includes("serving_last_good_only"));
   console.log("PASS hash + health monitor: deterministic hash, quota/stale/failure flags");
 }

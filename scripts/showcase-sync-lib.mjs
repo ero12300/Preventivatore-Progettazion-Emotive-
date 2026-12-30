@@ -403,7 +403,11 @@ export async function readShowcaseStatus(db) {
   const snapshotInfo = (doc) => {
     if (!doc.exists) return null;
     const x = doc.data() || {};
-    return { syncedAtMs: x.syncedAtMs || null, contentHash: x.contentHash || null, mediaStatus: x.mediaStatus || null, schemaVersion: x.schemaVersion || null, projects: Array.isArray(x.records) ? x.records.length : 0 };
+    const records = Array.isArray(x.records) ? x.records : [];
+    const missingCovers = records.filter(record => !Array.isArray(record.fields?.Immagini) ||
+      !record.fields.Immagini.some(image => image?.url && !String(image.type || "").startsWith("video/") &&
+        !/\.(?:mp4|webm|mov|m4v)(?:\?|$)/i.test(String(image.filename || image.url)))).length;
+    return { syncedAtMs: x.syncedAtMs || null, contentHash: x.contentHash || null, mediaStatus: x.mediaStatus || null, schemaVersion: x.schemaVersion || null, projects: records.length, missingCovers };
   };
   return { status: statusDoc.exists ? statusDoc.data() : null, current: snapshotInfo(currentDoc), lastGood: snapshotInfo(lastGoodDoc) };
 }
@@ -420,11 +424,16 @@ export function evaluateShowcaseHealth({ status, current, lastGood }, now = Date
     const lastGoodAge = (now - lastGood.syncedAtMs) / 3_600_000;
     if (lastGoodAge > 24) issues.push("last_good_older_than_24h");
   }
+  const visibleSnapshot = current || lastGood;
+  if (visibleSnapshot?.missingCovers > 0 ||
+      (visibleSnapshot?.projects > 0 && /^(?:text_only|pending_media|partial)/.test(visibleSnapshot?.mediaStatus || ""))) {
+    issues.push("showcase_media_incomplete");
+  }
   const errorCodeValue = status?.errorCode || null;
   if (errorCodeValue === "SHOWCASE_AIRTABLE_QUOTA_EXCEEDED") issues.push("airtable_quota_exceeded");
   if (Number(status?.consecutiveFailures || 0) >= 2) issues.push("repeated_sync_failures");
   if (status?.ok === false && errorCodeValue && errorCodeValue !== "SHOWCASE_AIRTABLE_QUOTA_EXCEEDED") issues.push("last_sync_failed");
-  const severity = issues.some(i => ["no_snapshot", "airtable_quota_exceeded", "serving_last_good_only", "repeated_sync_failures"].includes(i)) ? "critical"
+  const severity = issues.some(i => ["no_snapshot", "airtable_quota_exceeded", "serving_last_good_only", "repeated_sync_failures", "showcase_media_incomplete"].includes(i)) ? "critical"
     : issues.length ? "warning" : "ok";
   return { ok: severity === "ok", severity, issues, snapshotAgeHours: ageHours, lastError: errorCodeValue, quotaEvents: Number(status?.quotaEvents || 0), lastQuotaAt: status?.lastQuotaAtMs ? new Date(status.lastQuotaAtMs).toISOString() : null };
 }
