@@ -209,8 +209,8 @@ async function readPublicSnapshot() {
 }
 
 // Once a verified snapshot exists, visitors never query Airtable. During migration,
-// the legacy source is retained with a warm-instance cache and a 429 cooldown.
-export async function resolveShowcase({ read = readPublicSnapshot, fetchLegacy = fetchAvailableFormats, now = Date.now() } = {}) {
+// the legacy source is opt-in only, with a warm-instance cache and a 429 cooldown.
+export async function resolveShowcase({ read = readPublicSnapshot, fetchLegacy = fetchAvailableFormats, now = Date.now(), allowLegacy = process.env.SHOWCASE_LEGACY_FALLBACK === "1" } = {}) {
   try {
     const snapshot = await read();
     const projects = mapPublishedSnapshot(snapshot, now);
@@ -218,6 +218,7 @@ export async function resolveShowcase({ read = readPublicSnapshot, fetchLegacy =
   } catch {
     // No incomplete or expired snapshot may be advertised as available.
   }
+  if (!allowLegacy) throw new Error("SHOWCASE_SNAPSHOT_NOT_READY");
   if (now < retryAfterMs) throw new Error("SHOWCASE_AIRTABLE_HTTP_429");
   try {
     const projects = await fetchLegacy();
