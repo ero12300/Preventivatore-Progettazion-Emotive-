@@ -2,7 +2,7 @@ function sendJson(res, status, payload) {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   // Refresh Airtable attachment URLs frequently; never cache errors or stale availability.
-  res.setHeader("Cache-Control", status === 200 ? "public, max-age=30, s-maxage=60, must-revalidate" : "no-store");
+  res.setHeader("Cache-Control", status === 200 ? "public, max-age=60, s-maxage=300, must-revalidate" : "no-store");
   res.end(JSON.stringify(payload));
 }
 
@@ -103,7 +103,7 @@ function mapRecord(record) {
 // Use the canonical FORMAT source, not the unrelated CRM base.
 const BASE_ID = "appdcjcuFRV9Bx41N";
 const TABLE_ID = "tblHKASIDUkJ69y9a";
-const PUBLIC_FIELDS = ["Nome Progetto", "Titolo Format", "Descrizione ", "Immagini", "Video", "Stato", "Tipologia", "Link Social Media"];
+export const PUBLIC_FIELDS = ["Nome Progetto", "Titolo Format", "Descrizione ", "Immagini", "Video", "Stato", "Tipologia", "Link Social Media"];
 const preferredOrder = ["terrarame", "aurum-gray", "noir-dore-sushi-atelier", "kodama-ramen", "silvestre", "concrete-club-barber-identity", "essenza-materica", "the-stage-gourmet", "al-zahra-luxury-bakery"];
 function slug(value) {
   return String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
@@ -149,6 +149,95 @@ export async function fetchAvailableFormats({ fetcher = fetch, env = process.env
   throw new Error(denied ? "SHOWCASE_AIRTABLE_ACCESS_DENIED" : "SHOWCASE_AIRTABLE_UNAVAILABLE");
 }
 
+
+const SNAPSHOT_MAX_AGE_MS = 36 * 60 * 60 * 1000;
+const SNAPSHOT_CACHE_MS = 60 * 1000;
+let cachedResult = null;
+let pendingResult = null;
+let retryAfterMs = 0;
+
+function persistentMediaUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    return url.protocol === "https:" &&
+      url.hostname === "firebasestorage.googleapis.com" &&
+      /^\/v0\/b\/emotive-main\.(?:appspot\.com|firebasestorage\.app)\/o\//.test(url.pathname);
+  } catch { return false; }
+}
+
+export function mapPublishedSnapshot(snapshot, now = Date.now()) {
+  if (!snapshot || snapshot.schemaVersion !== 1 || !Number.isFinite(snapshot.syncedAtMs) ||
+      snapshot.syncedAtMs > now + 60_000 || now - snapshot.syncedAtMs > SNAPSHOT_MAX_AGE_MS ||
+      !Array.isArray(snapshot.records)) throw new Error("SHOWCASE_SNAPSHOT_NOT_READY");
+  const ids = new Set();
+  const projects = snapshot.records.map(record => {
+    const fields = record?.fields || {};
+    if (!/^rec[A-Za-z0-9]+$/.test(String(record?.id)) || ids.has(record.id) ||
+        fields.Stato !== "Disponibile" || !String(fields["Nome Progetto"] || "").trim()) {
+      throw new Error("SHOWCASE_SNAPSHOT_INVALID_RECORD");
+    }
+    ids.add(record.id);
+    // Only durable media from the designated public bucket may be published.
+    for (const key of ["Immagini", "Video"]) {
+      if (!Array.isArray(fields[key]) || fields[key].some(a => !persistentMediaUrl(a?.url))) {
+        throw new Error("SHOWCASE_SNAPSHOT_INVALID_MEDIA");
+      }
+    }
+    if (!fields.Immagini.length) throw new Error("SHOWCASE_SNAPSHOT_MISSING_COVER");
+    return mapRecord({
+      id: record.id,
+      fields: { ...Object.fromEntries(PUBLIC_FIELDS.map(field => [field, fields[field]])),
+        Immagini: fields.Immagini.map(a => ({ url: a.url, filename: a.filename, type: a.type })),
+        Video: fields.Video.map(a => ({ url: a.url, filename: a.filename, type: a.type })) }
+    });
+  });
+  return projects.sort((a,b) => order(a)-order(b) || a.name.localeCompare(b.name, "it"));
+}
+
+async function readPublicSnapshot() {
+  const { cert, getApps, initializeApp } = await import("firebase-admin/app");
+  const { getFirestore } = await import("firebase-admin/firestore");
+  const projectId = String(process.env.FIREBASE_PROJECT_ID || "").trim();
+  const clientEmail = String(process.env.FIREBASE_CLIENT_EMAIL || "").trim();
+  const privateKey = String(process.env.FIREBASE_PRIVATE_KEY || "").replace(/\\n/g, "\n").trim();
+  if (projectId !== "emotive-main" || !clientEmail || !privateKey) throw new Error("SHOWCASE_SNAPSHOT_NOT_CONFIGURED");
+  const app = getApps().find(a => a.name === "emotive-showcase") || initializeApp({
+    credential: cert({ projectId, clientEmail, privateKey })
+  }, "emotive-showcase");
+  const doc = await getFirestore(app).collection("emotive_showcase_public").doc("current").get();
+  return doc.exists ? doc.data() : null;
+}
+
+// Once a verified snapshot exists, visitors never query Airtable. During migration,
+// the legacy source is retained with a warm-instance cache and a 429 cooldown.
+export async function resolveShowcase({ read = readPublicSnapshot, fetchLegacy = fetchAvailableFormats, now = Date.now() } = {}) {
+  try {
+    const snapshot = await read();
+    const projects = mapPublishedSnapshot(snapshot, now);
+    return { projects, source: { provider: "firebase", collection: "emotive_showcase_public", mode: "snapshot", syncedAt: new Date(snapshot.syncedAtMs).toISOString() } };
+  } catch {
+    // No incomplete or expired snapshot may be advertised as available.
+  }
+  if (now < retryAfterMs) throw new Error("SHOWCASE_AIRTABLE_HTTP_429");
+  try {
+    const projects = await fetchLegacy();
+    return { projects, source: { provider: "airtable", table: "FORMAT", mode: "migration-fallback" } };
+  } catch (error) {
+    if (error?.message === "SHOWCASE_AIRTABLE_HTTP_429") retryAfterMs = now + 30_000;
+    throw error;
+  }
+}
+
+async function loadShowcase() {
+  const now = Date.now();
+  if (cachedResult && now < cachedResult.expiresAt) return cachedResult.data;
+  if (!pendingResult) pendingResult = resolveShowcase().then(data => {
+    cachedResult = { data, expiresAt: Date.now() + SNAPSHOT_CACHE_MS };
+    return data;
+  }).finally(() => { pendingResult = null; });
+  return pendingResult;
+}
+
 export default async function handler(req, res) {
   if (req.method === "OPTIONS") {
     res.statusCode = 204;
@@ -160,14 +249,14 @@ export default async function handler(req, res) {
     return;
   }
   try {
-    const projects = await fetchAvailableFormats();
+    const { projects, source } = await loadShowcase();
     sendJson(res, 200, {
-      ok: true, count: projects.length, projects, fetchedAt: new Date().toISOString(),
-      source: { provider: "airtable", table: "FORMAT", mode: "live" }
+      ok: true, count: projects.length, projects, fetchedAt: new Date().toISOString(), source
     });
   } catch (error) {
     const code = /^SHOWCASE_[A-Z0-9_]+$/.test(String(error?.message)) ? error.message : "SHOWCASE_UNAVAILABLE";
-    console.warn("Showcase Airtable:", code);
+    console.warn("Showcase unavailable:", code);
+    if (code === "SHOWCASE_AIRTABLE_HTTP_429") res.setHeader("Retry-After", "30");
     sendJson(res, 503, { ok: false, code, message: "Vetrina temporaneamente non disponibile. Riprova tra poco." });
   }
 }
