@@ -11,12 +11,34 @@
     "api/projects/showcase.mjs": {
       "memory": 1024,
       "maxDuration": 30
+    },
+    "api/projects/showcase-status.mjs": {
+      "memory": 512,
+      "maxDuration": 15
+    },
+    "api/cron/showcase-sync.mjs": {
+      "memory": 1024,
+      "maxDuration": 60
     }
   },
+  "crons": [
+    {
+      "path": "/api/cron/showcase-sync",
+      "schedule": "0 4 * * *"
+    }
+  ],
   "routes": [
     {
       "src": "/api/projects/showcase",
       "dest": "/api/projects/showcase.mjs"
+    },
+    {
+      "src": "/api/projects/showcase-status",
+      "dest": "/api/projects/showcase-status.mjs"
+    },
+    {
+      "src": "/api/cron/showcase-sync",
+      "dest": "/api/cron/showcase-sync.mjs"
     },
     {
       "src": "/api/(.*)",

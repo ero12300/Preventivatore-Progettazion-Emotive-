@@ -1,8 +1,22 @@
-function sendJson(res, status, payload) {
+// Public showcase read path.
+// Visitors NEVER call Airtable: the endpoint serves a verified Firestore snapshot
+// (written by scripts/showcase-sync-lib.mjs / the scheduled cron job).
+// If the fresh snapshot is missing or invalid, the last known good snapshot is
+// served (flagged stale) so the showcase keeps working during upstream outages.
+const SNAPSHOT_COLLECTION = "emotive_showcase_public";
+const SNAPSHOT_MAX_AGE_MS = 36 * 60 * 60 * 1000;
+const SNAPSHOT_CACHE_MS = 60 * 1000;
+let cachedResult = null;
+let pendingResult = null;
+let retryAfterMs = 0;
+
+function sendJson(res, status, payload, extraHeaders = {}) {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  // Refresh Airtable attachment URLs frequently; never cache errors or stale availability.
-  res.setHeader("Cache-Control", status === 200 ? "public, max-age=30, s-maxage=60, must-revalidate" : "no-store");
+  res.setHeader("Cache-Control", status === 200 ? "public, max-age=60, s-maxage=300, stale-while-revalidate=86400" : "no-store");
+  for (const [key, value] of Object.entries(extraHeaders)) {
+    if (value != null) res.setHeader(key, String(value));
+  }
   res.end(JSON.stringify(payload));
 }
 
@@ -103,7 +117,7 @@ function mapRecord(record) {
 // Use the canonical FORMAT source, not the unrelated CRM base.
 const BASE_ID = "appdcjcuFRV9Bx41N";
 const TABLE_ID = "tblHKASIDUkJ69y9a";
-const PUBLIC_FIELDS = ["Nome Progetto", "Titolo Format", "Descrizione ", "Immagini", "Video", "Stato", "Tipologia", "Link Social Media"];
+export const PUBLIC_FIELDS = ["Nome Progetto", "Titolo Format", "Descrizione ", "Immagini", "Video", "Stato", "Tipologia", "Link Social Media"];
 const preferredOrder = ["terrarame", "aurum-gray", "noir-dore-sushi-atelier", "kodama-ramen", "silvestre", "concrete-club-barber-identity", "essenza-materica", "the-stage-gourmet", "al-zahra-luxury-bakery"];
 function slug(value) {
   return String(value || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
@@ -113,6 +127,18 @@ function order(project) {
   const index = preferredOrder.indexOf(slug(project.name));
   return index < 0 ? preferredOrder.length : index;
 }
+
+async function airtableError(response) {
+  // 429 from Airtable is usually a monthly plan limit; surface it explicitly so the
+  // monitor can distinguish quota exhaustion from transient throttling.
+  try {
+    const body = await response.text();
+    if (/PUBLIC_API_BILLING_LIMIT_EXCEEDED|BILLING_LIMIT/i.test(body)) return "SHOWCASE_AIRTABLE_QUOTA_EXCEEDED";
+  } catch { /* ignore unreadable bodies */ }
+  return "SHOWCASE_AIRTABLE_HTTP_" + response.status;
+}
+
+// Diagnostic / migration reader. NOT used on the public request path.
 export async function fetchAvailableFormats({ fetcher = fetch, env = process.env } = {}) {
   const dedicated = String(env.AIRTABLE_SHOWCASE_TOKEN || "").trim();
   const tokens = dedicated ? [dedicated] : [...new Set([env.AIRTABLE_API_KEY, env.AIRTABLE_PAT, env.AIRTABLE_TOKEN].map(v => String(v || "").trim()).filter(Boolean))];
@@ -134,7 +160,7 @@ export async function fetchAvailableFormats({ fetcher = fetch, env = process.env
       });
       if ([401, 403, 404].includes(response.status) && pages === 1) break;
       denied = false;
-      if (!response.ok) throw new Error("SHOWCASE_AIRTABLE_HTTP_" + response.status);
+      if (!response.ok) throw new Error(await airtableError(response));
       const payload = await response.json();
       if (!Array.isArray(payload.records)) throw new Error("SHOWCASE_INVALID_RESPONSE");
       records.push(...payload.records);
@@ -149,6 +175,143 @@ export async function fetchAvailableFormats({ fetcher = fetch, env = process.env
   throw new Error(denied ? "SHOWCASE_AIRTABLE_ACCESS_DENIED" : "SHOWCASE_AIRTABLE_UNAVAILABLE");
 }
 
+// Durable media may live in Firebase Storage (if a bucket is available) or in the
+// repository public folder (content-addressed files served by the Vercel CDN).
+function persistentMediaUrl(value) {
+  const raw = String(value || "");
+  if (/^\/showcase-media\/[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(raw) && !raw.includes("..") &&
+      /\.(?:jpe?g|png|webp|avif|mp4|webm|mov)$/i.test(raw)) return true;
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" &&
+      url.hostname === "firebasestorage.googleapis.com" &&
+      /^\/v0\/b\/emotive-main\.(?:appspot\.com|firebasestorage\.app)\/o\//.test(url.pathname);
+  } catch { return false; }
+}
+
+function validateMediaList(fields, key, { strict }) {
+  const list = fields[key];
+  if (list === undefined && !strict) return [];
+  if (!Array.isArray(list)) throw new Error("SHOWCASE_SNAPSHOT_INVALID_MEDIA");
+  if (list.some(a => !persistentMediaUrl(a?.url))) throw new Error("SHOWCASE_SNAPSHOT_INVALID_MEDIA");
+  return list;
+}
+
+/**
+ * Validates and maps a publication snapshot.
+ * schemaVersion 1 = legacy strict snapshot (Firebase media only, at least one cover).
+ * schemaVersion 2 = allows text-only records (media may be temporarily unavailable)
+ *                  and same-origin /showcase-media/... files.
+ * allowStale=true is used only for the last-known-good fallback document.
+ */
+export function mapPublishedSnapshot(snapshot, now = Date.now(), { allowStale = false } = {}) {
+  const version = snapshot?.schemaVersion;
+  if (!snapshot || ![1, 2].includes(version) || !Number.isFinite(snapshot.syncedAtMs) ||
+      snapshot.syncedAtMs > now + 60_000 ||
+      (!allowStale && now - snapshot.syncedAtMs > SNAPSHOT_MAX_AGE_MS) ||
+      !Array.isArray(snapshot.records)) throw new Error("SHOWCASE_SNAPSHOT_NOT_READY");
+  const strict = version === 1;
+  const ids = new Set();
+  const projects = snapshot.records.map(record => {
+    const fields = record?.fields || {};
+    const images = validateMediaList(fields, "Immagini", { strict });
+    const videos = validateMediaList(fields, "Video", { strict });
+    const idOk = /^rec[A-Za-z0-9]+$/.test(String(record?.id)) ||
+      (version === 2 && /^[a-z0-9][a-z0-9-]{1,79}$/.test(String(record?.id)));
+    if (!idOk || ids.has(record.id) ||
+        fields.Stato !== "Disponibile" || !String(fields["Nome Progetto"] || "").trim()) {
+      throw new Error("SHOWCASE_SNAPSHOT_INVALID_RECORD");
+    }
+    ids.add(record.id);
+    if (strict && !images.length) throw new Error("SHOWCASE_SNAPSHOT_MISSING_COVER");
+    return mapRecord({
+      id: record.id,
+      fields: { ...Object.fromEntries(PUBLIC_FIELDS.map(field => [field, fields[field]])),
+        Immagini: images.map(a => ({ url: a.url, filename: a.filename, type: a.type })),
+        Video: videos.map(a => ({ url: a.url, filename: a.filename, type: a.type })) }
+    });
+  });
+  return projects.sort((a,b) => order(a)-order(b) || a.name.localeCompare(b.name, "it"));
+}
+
+function snapshotMeta(snapshot, now, mode) {
+  const source = {
+    provider: "firebase",
+    collection: SNAPSHOT_COLLECTION,
+    mode,
+    syncedAt: new Date(snapshot.syncedAtMs).toISOString(),
+    ageHours: Math.max(0, Math.round((now - snapshot.syncedAtMs) / 36000) / 100),
+    schemaVersion: snapshot.schemaVersion
+  };
+  if (mode === "last-good-snapshot") source.stale = true;
+  if (snapshot.contentHash) source.contentHash = String(snapshot.contentHash).slice(0, 16);
+  if (snapshot.mediaStatus) source.mediaStatus = String(snapshot.mediaStatus);
+  return source;
+}
+
+async function readSnapshotDoc(docId) {
+  const { cert, getApps, initializeApp } = await import("firebase-admin/app");
+  const { getFirestore } = await import("firebase-admin/firestore");
+  const projectId = String(process.env.FIREBASE_PROJECT_ID || "").trim();
+  const clientEmail = String(process.env.FIREBASE_CLIENT_EMAIL || "").trim();
+  const privateKey = String(process.env.FIREBASE_PRIVATE_KEY || "").replace(/\\n/g, "\n").trim();
+  if (projectId !== "emotive-main" || !clientEmail || !privateKey) throw new Error("SHOWCASE_SNAPSHOT_NOT_CONFIGURED");
+  const app = getApps().find(a => a.name === "emotive-showcase") || initializeApp({
+    credential: cert({ projectId, clientEmail, privateKey })
+  }, "emotive-showcase");
+  const doc = await getFirestore(app).collection(SNAPSHOT_COLLECTION).doc(docId).get();
+  return doc.exists ? doc.data() : null;
+}
+
+async function readPublicSnapshot() { return readSnapshotDoc("current"); }
+async function readLastGoodSnapshot() { return readSnapshotDoc("last_good"); }
+
+// Resolution order: fresh snapshot -> last known good snapshot -> (opt-in only) legacy Airtable.
+// Airtable is never queried while any valid snapshot exists.
+export async function resolveShowcase({
+  read = readPublicSnapshot,
+  readLastGood = readLastGoodSnapshot,
+  fetchLegacy = fetchAvailableFormats,
+  now = Date.now(),
+  allowLegacy = process.env.SHOWCASE_LEGACY_FALLBACK === "1"
+} = {}) {
+  try {
+    const snapshot = await read();
+    const projects = mapPublishedSnapshot(snapshot, now);
+    return { projects, source: snapshotMeta(snapshot, now, "snapshot") };
+  } catch {
+    // Fresh snapshot missing/expired/invalid: fall through to the last good snapshot.
+  }
+  try {
+    const lastGood = await readLastGood();
+    const projects = mapPublishedSnapshot(lastGood, now, { allowStale: true });
+    return { projects, source: snapshotMeta(lastGood, now, "last-good-snapshot") };
+  } catch {
+    // No usable snapshot at all.
+  }
+  if (!allowLegacy) throw new Error("SHOWCASE_SNAPSHOT_NOT_READY");
+  if (now < retryAfterMs) throw new Error("SHOWCASE_AIRTABLE_HTTP_429");
+  try {
+    const projects = await fetchLegacy();
+    return { projects, source: { provider: "airtable", table: "FORMAT", mode: "migration-fallback" } };
+  } catch (error) {
+    if (String(error?.message || "").startsWith("SHOWCASE_AIRTABLE_HTTP_429")) retryAfterMs = now + 30_000;
+    throw error;
+  }
+}
+
+async function loadShowcase() {
+  const now = Date.now();
+  if (cachedResult && now < cachedResult.expiresAt) return cachedResult.data;
+  // Duplicate request protection: concurrent invocations share one in-flight read.
+  if (!pendingResult) pendingResult = resolveShowcase().then(data => {
+    const stale = Boolean(data?.source?.stale);
+    cachedResult = { data, expiresAt: Date.now() + (stale ? Math.min(SNAPSHOT_CACHE_MS, 30_000) : SNAPSHOT_CACHE_MS) };
+    return data;
+  }).finally(() => { pendingResult = null; });
+  return pendingResult;
+}
+
 export default async function handler(req, res) {
   if (req.method === "OPTIONS") {
     res.statusCode = 204;
@@ -160,14 +323,18 @@ export default async function handler(req, res) {
     return;
   }
   try {
-    const projects = await fetchAvailableFormats();
+    const { projects, source } = await loadShowcase();
     sendJson(res, 200, {
-      ok: true, count: projects.length, projects, fetchedAt: new Date().toISOString(),
-      source: { provider: "airtable", table: "FORMAT", mode: "live" }
+      ok: true, count: projects.length, projects, fetchedAt: new Date().toISOString(), source
+    }, {
+      "X-Showcase-Source": source.provider,
+      "X-Showcase-Mode": source.mode,
+      "X-Showcase-Stale": source.stale ? "1" : "0"
     });
   } catch (error) {
     const code = /^SHOWCASE_[A-Z0-9_]+$/.test(String(error?.message)) ? error.message : "SHOWCASE_UNAVAILABLE";
-    console.warn("Showcase Airtable:", code);
+    console.warn("Showcase unavailable:", code);
+    if (code.startsWith("SHOWCASE_AIRTABLE_HTTP_429")) res.setHeader("Retry-After", "30");
     sendJson(res, 503, { ok: false, code, message: "Vetrina temporaneamente non disponibile. Riprova tra poco." });
   }
 }

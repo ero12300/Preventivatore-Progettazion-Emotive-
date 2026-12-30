@@ -42,15 +42,15 @@ const Header: React.FC<NavProps> = ({ currentView, setView, crmSession }) => {
         
         {/* Branding Group */}
         <button type="button" aria-label="EMOTIVE — Homepage"
-          className="cursor-pointer flex items-center gap-3 sm:gap-5 md:gap-8 group h-full py-3 md:py-4 text-left focus-visible:outline focus-visible:outline-brand-gold"
+          className="cursor-pointer flex items-center gap-3 sm:gap-5 md:gap-8 group shrink-0 h-full py-0 text-left focus-visible:outline focus-visible:outline-brand-gold"
           onClick={() => setView(AppView.HOME)}
         >
-          <div className="flex flex-col items-center justify-between h-full py-1">
+          <div className="flex flex-col shrink-0 items-center justify-center gap-[3px]">
             <div className="flex flex-col items-center">
               {logoLetters.map((char, i) => (
                 <span 
                   key={i} 
-                  className="text-[10px] md:text-[11px] font-black leading-[0.9] text-white group-hover:text-brand-gold transition-colors duration-300 select-none"
+                  className="text-[8px] md:text-[10px] font-black leading-none text-white group-hover:text-brand-gold transition-colors duration-300 select-none"
                 >
                   {char}
                 </span>
@@ -71,7 +71,7 @@ const Header: React.FC<NavProps> = ({ currentView, setView, crmSession }) => {
           </div>
         </button>
         
-        <nav aria-label="Navigazione principale" className="flex items-center space-x-2 sm:space-x-4 md:space-x-8">
+        <nav aria-label="Navigazione principale" className="flex items-center gap-1 sm:gap-4 md:gap-8 min-w-0">
           <button
             type="button"
             onClick={scrollToShowcase}
@@ -110,7 +110,7 @@ const Header: React.FC<NavProps> = ({ currentView, setView, crmSession }) => {
           
           <button 
             onClick={() => setView(AppView.CREATE_QUOTE)}
-            className="btn-emotive-primary !px-3 sm:!px-7 md:!px-10 !py-3 md:!py-4 !text-[9px] sm:!text-[11px] !tracking-[0.1em] sm:!tracking-[0.16em] md:!tracking-[0.2em]"
+            className="btn-emotive-primary shrink-0 whitespace-nowrap !px-3 sm:!px-7 md:!px-10 !py-3 md:!py-4 !text-[9px] sm:!text-[11px] !tracking-[0.1em] sm:!tracking-[0.16em] md:!tracking-[0.2em]"
           >
             Crea Preventivo
           </button>
