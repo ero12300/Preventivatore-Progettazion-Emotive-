@@ -55,6 +55,14 @@ const v2Projects = mapPublishedSnapshot(v2, now);
 assert.equal(v2Projects.length, 2);
 assert.equal(v2Projects.find(p => p.id === "recB").imageUrl, localMedia.url);
 assert.equal(v2Projects.find(p => p.id === "terrarame").imageUrl, null);
+// Full content survives both legacy mapping and snapshot mapping (no 2,000-char cap).
+const originalLong = "**𝐏𝐫𝐢𝐦𝐨** paragrafo<br /><b>Secondo</b>\n\n" + "testo ".repeat(500) + "FINE";
+const fullDescription = mapPublishedSnapshot({ ...snapshot, records: [{ ...publishedRecord, fields: {
+  ...publishedRecord.fields, "Descrizione ": originalLong
+} }] }, now)[0].description;
+assert.ok(fullDescription.startsWith("Primo paragrafo\nSecondo\n\n"));
+assert.ok(fullDescription.length > 2000);
+assert.ok(fullDescription.endsWith("FINE"));
 assert.throws(() => mapPublishedSnapshot({ ...v2, records: [{ id: "x", fields: { "Nome Progetto": "Evil", Stato: "Disponibile", Immagini: [{ url: "/showcase-media/../secret.jpg" }], Video: [] } }] }, now), /INVALID_MEDIA/);
 assert.throws(() => mapPublishedSnapshot({ ...v2, records: [{ id: "x", fields: { "Nome Progetto": "Evil", Stato: "Disponibile", Immagini: [{ url: "https://evil.example/a.jpg" }], Video: [] } }] }, now), /INVALID_MEDIA/);
 // Expired v2 is rejected as fresh snapshot but accepted as last-known-good fallback.

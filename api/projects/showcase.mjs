@@ -22,11 +22,16 @@ function sendJson(res, status, payload, extraHeaders = {}) {
 
 function stripMarkdown(text) {
   return String(text || "")
+    .normalize("NFKC")
+    .replace(/\r\n?/g, "\n")
+    .replace(/<br\s*\/?\s*>/gi, "\n")
+    .replace(/<\/(?:p|div)>/gi, "\n\n")
+    .replace(/<\/?(?:b|strong|i|em|p|div)>/gi, "")
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/\*([^*]+)\*/g, "$1")
     .replace(/_([^_]+)_/g, "$1")
-    .replace(/#{1,6}\s*/g, "")
-    .replace(/\n+/g, " ")
+    .replace(/^\s*#{1,6}[ \t]+/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
 
@@ -89,7 +94,7 @@ function mapRecord(record) {
   const descriptionRaw = fields["Descrizione "] || fields["Descrizione"] || "";
   const description = stripMarkdown(descriptionRaw);
   const images = mapAttachments(fields["Immagini"] || fields["Foto"] || fields["Cover"]);
-  const imageUrl = images[0]?.url || null;
+  const imageUrl = images.find(image => !image.isVideo)?.url || null;
   const videoUrl = firstVideoUrl(fields);
   const status = fields["Stato"] || null;
   const typology = Array.isArray(fields["Tipologia"])
@@ -104,7 +109,7 @@ function mapRecord(record) {
     name: String(name),
     subtitle: String(subtitle || ""),
     category: category ? String(category) : "",
-    description: description.slice(0, 2000),
+    description,
     imageUrl,
     images,
     videoUrl,
