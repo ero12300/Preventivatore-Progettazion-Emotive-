@@ -1,0 +1,173 @@
+{
+  "schemaVersion": 1,
+  "id": "ambra",
+  "slug": "ambra",
+  "name": "AMBRA",
+  "workingTitle": "AMBRA | Cocktail & Wine Lounge",
+  "trademarkNote": "Denominazione di lavoro, non verificata come marchio disponibile.",
+  "category": "cocktail_bar_wine_lounge",
+  "categoryLabel": "Cocktail bar · Wine bar · Aperitivo premium · Lounge bistrot",
+  "style": ["bordeaux caldo", "noce bruno", "ambra e miele", "archi e colonne chiare", "lounge premium"],
+  "kind": "concept_in_sviluppo",
+  "status": "concept_in_sviluppo",
+  "statusLabel": "Concept interno in sviluppo — dossier tecnico V1, nessuna realizzazione eseguita",
+  "designStatus": "dossier_tecnico_replicato",
+  "designGate": "G0 — fonti e diritti immagini registrati; concept non realizzato",
+  "publication": {
+    "status": "internal_draft",
+    "showcaseVisible": false,
+    "publicCatalog": false,
+    "reason": "Riferimenti di terzi (locale CHIMERA, Trieste) e render derivati: diritto di pubblicazione non verificato. Nessuna realizzazione EMOTIVE eseguita.",
+    "gateToPublish": ["diritti_immagini_verificati", "approvazione_eros", "realizzazione_o_concept_pubblicabile"]
+  },
+  "internalOnly": true,
+  "summary": "Studio di concept per cocktail & wine lounge: pareti bordeaux, archi chiari, bancone su misura con pannelli arrotondati retroilluminati, retrobanco a tre archi luminosi, panca canalettata e tavoli color miele. Dossier tecnico replicabile, non un rilievo metrico né una realizzazione Emotive.",
+  "description": "AMBRA è un format interno EMOTIVE × BONCORDO Factory / RAMIFICA: un cocktail & wine lounge dalle atmosfere calde, con bordeaux, noce, luce ambrata e ottoni satinati. Nasce come esercizio di replicabilità a partire da riferimenti visivi di terzi (locale CHIMERA a Trieste), con sostituzione del nome e render derivati. Tutte le quote sono target di studio da verificare sul rilievo reale; quantità e costi restano da rilievo e RFQ.",
+  "compositionRule": "60% fondo/colore e pietra neutra, 25% legno e superfici scure, 15% accenti brillanti/ottone/luce (indicazione orientativa). Evitare oro specchiante diffuso e luce fredda.",
+  "palette": [
+    { "code": "AM-C01", "area": "Bordeaux pareti / soffitto", "hex": "#60232B", "finish": "opaco lavabile, campione 50×50 cm, luce reale", "note": "Target visivo, non codice campionato" },
+    { "code": "AM-C02", "area": "Vino intenso", "hex": "#461C25", "finish": "fondali profondi, tende, panca", "note": "Target visivo" },
+    { "code": "AM-C03", "area": "Velluto prugna", "hex": "#754452", "finish": "sedute, campioni contract, verificare resa direzionale", "note": "Target visivo" },
+    { "code": "AM-C04", "area": "Noce caldo", "hex": "#765033", "finish": "venatura verticale coordinata, finitura satinata", "note": "Target visivo" },
+    { "code": "AM-C05", "area": "Ambra / miele", "hex": "#D89A47", "finish": "effetto onice e luce decorativa", "note": "Target visivo" },
+    { "code": "AM-C06", "area": "Pietra beige", "hex": "#C3B29D", "finish": "pavimento, zoccolature e colonne; opaco", "note": "Target visivo" },
+    { "code": "AM-C07", "area": "Nero grafite", "hex": "#222222", "finish": "metallo, top, infissi; valutare lucido vs opaco", "note": "Target visivo" },
+    { "code": "AM-C08", "area": "Ottone caldo", "hex": "#A98651", "finish": "borchie, terminali gambe, profili; satinato", "note": "Target visivo" },
+    { "code": "AM-C09", "area": "Avorio naturale", "hex": "#E2DAD0", "finish": "colonne e dettaglio chiaro/soglie", "note": "Target visivo" }
+  ],
+  "paletteNote": "Non ordinare colori da schermo. Richiedere cartelle NCS/RAL al colorificio e abbinare campioni fisici; approvazione con luce 2700–3000 K e luce giorno; registrare marca, formula, lotto, supporto. Nessuna corrispondenza RAL certificata dalle foto.",
+  "materials": [
+    { "id": "AM-M01", "element": "Fronte banco noce", "proposal": "MDF impiallacciato noce o multistrato rivestito; bordi e trattamenti per impiego commerciale", "alternative": "EGGER H3734 ST9 (prima scelta), H1307 ST19 (alternativa); laminato e bordo coordinati, test campione fresato" },
+    { "id": "AM-M02", "element": "Supporto e ossatura", "proposal": "Telaio acciaio verniciato + pannelli tecnici resistenti a umidità, removibili; zone bagnate protette", "alternative": "Dimensionamento da tecnico; evitare MDF ordinario esposto all'acqua" },
+    { "id": "AM-M03", "element": "Top banco nero", "proposal": "Pietra naturale/quarzo o lastra sinterizzata nera con bordo lavorato, appoggi e giunti progettati", "alternative": "EGGER U999 ST76 o F206 ST9 in versione idonea al piano orizzontale; controllare urti, calore, detergenti, acqua" },
+    { "id": "AM-M04", "element": "Retrobar effetto onice", "proposal": "Pietra translucida verificata o pannello tecnico retroilluminabile con grafica lapidea", "alternative": "Diffusore traslucido certificato + stampa; il gres standard non è automaticamente traslucido" },
+    { "id": "AM-M05", "element": "Top tavoli miele", "proposal": "Gres effetto onice/beige oro, cornice legno e sottofondo stabile", "alternative": "EGGER F030 ST75 Travertino Margalida; verifica versione prodotto, bordo, macchie e pulizia" },
+    { "id": "AM-M06", "element": "Profili metallo", "proposal": "Acciaio antracite verniciato e accessori ottone satinato/PVD o finitura simil-ottone", "alternative": "Test abrasione e compatibilità ambienti umidi" },
+    { "id": "AM-M07", "element": "Sedute/panca", "proposal": "Tessuto vellutato contract, imbottitura e struttura da costruttore", "alternative": "Rivestimento lavabile/sostituibile; obiettivo abrasione ≥50.000 Martindale come criterio di scelta" },
+    { "id": "AM-M08", "element": "Pavimento e rivestimento colonne", "proposal": "Gres beige pietra/travertino, rettificato; formato da schema posa", "alternative": "Selezionare antiscivolo in funzione della zona e prescrizioni professionali" },
+    { "id": "AM-M09", "element": "Pittura", "proposal": "Idropittura lavabile opaca vino, primer conforme al fondo", "alternative": "Verificare classe di lavabilità, emissioni, pulizia e ripresa" },
+    { "id": "AM-M10", "element": "Tende", "proposal": "Tessuto bordeaux pesante contract, binario con accessibilità manutentiva", "alternative": "Prestazioni incendio richieste dal progetto e documentate" },
+    { "id": "AM-M11", "element": "Specchio e vetrate", "proposal": "Vetri/specchi di sicurezza adeguati, pellicola satinata con lettering personalizzato", "alternative": "Verifica stratifica, fissaggi, riflessi e manutenzione da vetraio" },
+    { "id": "AM-M12", "element": "Luce", "proposal": "Strip LED calda in profili dissipanti, diffusore continuo; faretti neri orientabili; dimmer", "alternative": "Driver accessibili, compatibilità, dissipazione, gradi IP per zona, verifica elettricista" },
+    { "id": "AM-M13", "element": "Interno operativo banco", "proposal": "Fianchi/top di servizio e vasche inox idonei, accesso ai componenti e pulizia", "alternative": "Attrezzature HENDI/Forcar/Fimar/Amitek compatibili con layout; specifiche da listino verificato" }
+  ],
+  "decorSpecs": {
+    "manufacturer": "EGGER",
+    "status": "riferimento primario per decorativi laminati; campione fisico, versione prodotto e offerta da validare",
+    "rows": [
+      { "use": "Frontale banco e cornici", "code": "H3734 ST9", "decor": "Noce Digione naturale, opaco", "spec": "Prima scelta, venatura verticale coordinata", "url": "https://www.egger.com/it/mobili-arredamento-dinterni/decori/H3734_9" },
+      { "use": "Frontale alternativo più scuro", "code": "H1307 ST19", "decor": "Noce Warmia marrone", "spec": "Variazione premium visiva da campionare, poro naturale", "url": "https://www.egger.com/it/mobili-arredamento-dinterni/decori/H1307_19" },
+      { "use": "Boiserie, pannelli e fondali", "code": "U311 ST9", "decor": "Rosso Borgogna, opaco", "spec": "Riferimento per tinta dei mobili, non pittura; NCS S5040-R (corrispondenza buona indicata da EGGER), da verificare fisicamente", "url": "https://www.egger.com/it/mobili-arredamento-dinterni/decori/U311_9?country=IT" },
+      { "use": "Top cliente nero — standard", "code": "U999 ST76", "decor": "Nero, effetto pietra ruvida opaca", "spec": "Laminato/piano di lavoro specifico da valutare; non identico al lucido fotografato", "url": "https://www.egger.com/it/mobili-arredamento-dinterni/decori/U999_76" },
+      { "use": "Top nero alternativo", "code": "F206 ST9", "decor": "Pietra grigia nera con venature bianche", "spec": "Laminato/piano di lavoro indicato a catalogo, verifica dell'impiego e del campione", "url": "https://www.egger.com/it/mobili-arredamento-dinterni/decori/F206_9" },
+      { "use": "Tavoli e piani beige", "code": "F030 ST75", "decor": "Travertino Margalida, satinato", "spec": "Variante effetto pietra beige calda; non riproduce esattamente il miele/onice originale", "url": "https://www.egger.com/it/mobili-arredamento-dinterni/decori/F030_75" },
+      { "use": "Rivestimento verticale coordinato", "code": "F037 ST76", "decor": "Travertino Taormina", "spec": "Boiserie asciutta e rivestimenti mobili; non pavimento, non retroilluminabile", "url": "https://www.egger.com/it/mobili-arredamento-dinterni/decori/F037_76" },
+      { "use": "Accenti decorativi opzionali", "code": "F302 ST87", "decor": "Ferro bronzo", "spec": "Effetto metallo per pannelli, non struttura metallica", "url": "https://www.egger.com/it/mobili-arredamento-dinterni/decori/F302_87?country=IT" }
+    ]
+  },
+  "details": [
+    { "id": "D01", "title": "Modulo frontale retroilluminato", "cadModule": "D01", "targets": ["pannelli verticali intercambiabili con motivo curvilineo originale AMBRA", "ritmo modulare 300–500 mm indicativo", "stratigrafia: telaio → supporto tecnico → vano retroilluminato → diffusore continuo → finitura legno sagomata → bordo e zoccolo", "sezione 1:5 e angolo 1:2", "fresatura CNC da DXF, dima e campione 1:1", "LED schermati, driver ispezionabile, sgancio lato manutenzione"], "note": "Quote target di studio, non misure del locale originale." },
+    { "id": "D02", "title": "Banco bar e piano", "cadModule": "D02", "targets": ["piano cliente indicativo 105–115 cm, piano operativo ~90 cm (da verificare)", "top in moduli trasportabili, giunti lontano dalle zone acqua", "gocciolatoi, risvolti, aperture vasca/rubinetto/cocktail station", "zoccolo removibile, piedini livellanti, protezioni umidità, ispezione sifoni e ventilazione frigo", "scheda impianti: acqua, scarico, prese, potenze, ventilazione"], "note": "Nessuna misura fissa prescrittiva: verificare su attrezzature e flussi reali." },
+    { "id": "D03", "title": "Retrobanco ad archi", "cadModule": "D03", "targets": ["3 moduli di studio: arco centrale più ampio con insegna AMBRA, due laterali per bottiglie", "forma e proporzioni originali da sviluppare per la commessa", "pannelli illuminabili campione 1:1, uniformità luce e diffusione", "ripiani con portata dichiarata/verificata, fissaggi e trattenimento bottiglie", "insegna su supporto removibile da file vettoriale autonomo"], "note": "Pannello traslucido separato dal laminato EGGER." },
+    { "id": "D04", "title": "Panca canalettata e sedute contract", "cadModule": "D04", "targets": ["seduta indicativa ~45 cm; profondità, inclinazione, schienale e distanza tavolo da verificare con mockup", "cuciture verticali ripetute, tessuto bordeaux", "borchie ottone singole o profilo decorativo originale", "certificati prodotto, resistenza uso professionale, rifoderabilità", "moduli installabili, fissaggi antivandalo, accesso pulizia"], "note": "" },
+    { "id": "D05", "title": "Tavolo miele", "cadModule": "D05", "targets": ["piano campione 60×60 cm o formato da layout, angoli protetti", "cornice noce assemblata con venature", "basamento nero antiribaltamento adeguato a peso e dimensione", "sezione bordo, test macchie, alcool/detergente, calore, stabilità, piedini"], "note": "Non usare superficie porosa non protetta." },
+    { "id": "D06", "title": "Pareti, archi, vetri e vetrina", "cadModule": "D06", "targets": ["rilievo archi, colonne, infissi, soglie, pavimento, griglie, riflessi", "nessun intervento strutturale senza progettazione e approvazioni", "pareti bordeaux ciclo fondo/primer/vernice lavabile; pannellature beige", "specchi soffitto solo dopo verifica specialista; nessun soppalco da foto senza progetto strutturale", "vetrina vino: temperatura controllata, ventilazioni, carichi, vetri protetti"], "note": "" },
+    { "id": "D07", "title": "Illuminazione e atmosfera", "cadModule": "D07", "targets": ["2700 K obiettivo nei faretti e strip; CRI ≥90 come obiettivo cromatico", "dimmer separati per banco, retrobanco, sala, servizio", "simulare e misurare i livelli per i vari compiti", "circuiti e driver da professionista; evitare miscelazione lotti LED", "modalità servizio, aperitivo, serale, pulizia; emergenza indipendente"], "note": "Schema di principio: non è progetto impiantistico." }
+  ],
+  "sop": [
+    "Intake: foto originali, provenienza, diritti, categoria, brief budget/attività, metratura, città, tempi, planimetria e vincoli. ID commessa e cartella immutabile.",
+    "Sopralluogo: laser/misure con doppio controllo, altezze, diagonali, archi/porte, quote impianti, potenze, scarichi, portate, accessi trasporto, vincoli; rilievo firmato.",
+    "Progetto preliminare: flussi staff/cliente, posti seduti, accessibilità, produzione bevande, stoccaggio, lavaggio, cassa, servizi; verifica di un tecnico professionista.",
+    "Moodboard: campioni fisici, confronto bordeaux/noce/ambra/nero, tavolo/stoffa/ottone, luce giorno e serale; firma materiale e colore con codici/lotti.",
+    "Pre-progettazione: moduli CAD parametrici, distinta base per zone, impianti e materiali; opzioni standard/premium/personalizzato.",
+    "RFQ/costi: offerte comparabili con fonte, trasporto, tempi, garanzia e sostituti; verifica margine; preventivo dettagliato con esclusioni e varianti esplicite.",
+    "Esecutivi: revisione congelata per produzione; tavole 1:20, sezioni 1:5, dettagli 1:2, DXF CNC, taglio/foratura, schema elettrico, attrezzature, ancoraggi, finiture; archiviare PDF e sorgenti.",
+    "Prototipo: pannello fronte banco 1:1 + retro luce + angolo tavolo e seduta; prova visiva e pulizia; approvazione campione e istruzioni di lavoro.",
+    "Produzione: dime, taglio, fresatura, assemblaggio acciaio, protezione, finitura, cablaggio da personale competente, numerazione pezzi; controllo dimensionale e fotografico; preassemblaggio.",
+    "Logistica: passaggi mezzi, imballi per modulo, lista carico, protezioni top e vetro, squadre e sequenza; non spedire pezzi non collaudati.",
+    "Installazione: rilievo finale e pareti/pavimenti pronti → staffaggi/ossature → impianti da installatori abilitati → retrobanco → banco e top → pannelli e LED → sedute/panca/tavoli → insegna e finiture.",
+    "Collaudo: stabilità, giunti, ispezioni, finiture, uniformità luce/dimmer, riflessi, macchine, scarichi, pulizia, documenti impiantistici; verbale con foto, difetti e scadenze.",
+    "Handover: manuale pulizia e detergenti, codici colori e ricambi, schemi as-built, garanzie e contatti assistenza; controllo post-installazione."
+  ],
+  "qaGates": [
+    { "id": "G0", "label": "Fonti e titolarità immagini registrate, clausola concept non realizzato; nessuna pubblicazione automatica del riferimento", "status": "aperto" },
+    { "id": "G1", "label": "Rilievo metrico e planimetria validati", "status": "aperto" },
+    { "id": "G2", "label": "Layout ed ergonomia verificati, flussi cliente/personale, accessibilità e igiene", "status": "aperto" },
+    { "id": "G3", "label": "Professionisti verificano requisiti edilizi, antincendio, impiantistici e autorizzativi", "status": "aperto" },
+    { "id": "G4", "label": "Campioni materiali/tessuto/LED approvati, certificati e compatibilità", "status": "aperto" },
+    { "id": "G5", "label": "BOM completa con costo documentato, trasporti, tempi, margine e alternative", "status": "aperto" },
+    { "id": "G6", "label": "Esecutivi firmati e mockup approvato; revisione congelata; ordini autorizzati", "status": "aperto" },
+    { "id": "G7", "label": "Preassemblaggio e controlli di fabbrica, distinta carico", "status": "aperto" },
+    { "id": "G8", "label": "Collaudo in cantiere, pratiche e manuale, accettazione", "status": "aperto" },
+    { "id": "G9", "label": "Foto del nostro intervento con consenso e pubblicazione verificata come vera realizzazione", "status": "aperto" }
+  ],
+  "engineering": {
+    "areas": [
+      { "key": "bancone_retrobanco", "label": "Moduli bancone e retrobanco", "bomCodes": ["AM-B01", "AM-B02", "AM-B03", "AM-B07", "AM-B09", "AM-B11"], "status": "parametrico_da_verificare" },
+      { "key": "rivestimenti_finiture", "label": "Rivestimenti e finiture", "bomCodes": ["AM-B16", "AM-B17"], "status": "campione_da_validare" },
+      { "key": "sedute_tavoli", "label": "Sedute e tavoli", "bomCodes": ["AM-B12", "AM-B13", "AM-B14", "AM-B15"], "status": "parametrico_da_verificare" },
+      { "key": "illuminotecnica", "label": "Illuminotecnica", "bomCodes": ["AM-B04", "AM-B05", "AM-B06", "AM-B18"], "status": "schema_da_progettista" },
+      { "key": "attrezzature", "label": "Attrezzature professionali", "bomCodes": ["AM-B08", "AM-B21", "AM-B22"], "status": "rfq_da_emettere" },
+      { "key": "palette_abaco", "label": "Palette e abaco materiali", "status": "completo_target_visivi" },
+      { "key": "cad_dxf", "label": "Libreria CAD e DXF parametrica", "status": "generata_da_modulo_dxf" },
+      { "key": "dettagli", "label": "Dettagli costruttivi D01–D07", "status": "target_di_studio" },
+      { "key": "schede_fornitori", "label": "Schede fornitori", "status": "17_candidati_o_schede_verificate" },
+      { "key": "distinta", "label": "Distinta materiali", "status": "24_voci_quantita_da_rilievo" },
+      { "key": "ore_produzione", "label": "Ore di produzione", "status": "da_pianificare_factory" },
+      { "key": "costi", "label": "Costi documentati", "status": "da_rfq_nessun_costo_inventato" },
+      { "key": "procedure_assemblaggio", "label": "Procedure di assemblaggio", "status": "sop_13_fasi" },
+      { "key": "trasporto_installazione", "label": "Trasporto e installazione", "status": "sop_fasi_10_11" },
+      { "key": "controlli_qualita", "label": "Controlli qualità", "status": "gate_g0_g9" },
+      { "key": "manuale_manutenzione", "label": "Manuale manutenzione", "status": "handover_da_produrre_per_commessa" }
+    ]
+  },
+  "factory": {
+    "partner": "BONCORDO Factory",
+    "scope": ["telaio acciaio", "falegnameria e CNC", "assemblaggio", "preassemblaggio e QA", "logistica e posa"],
+    "note": "Capacità e ore da pianificare sulla singola commessa; nessun ordine o impegno creato automaticamente."
+  },
+  "academy": {
+    "partner": "RAMIFICA Academy",
+    "modules": [
+      { "id": "RA-01", "title": "Lettura del dossier e provenienza del concept", "source": "SOP 1 / G0" },
+      { "id": "RA-02", "title": "Rilievo metrico e verifica quote target", "source": "SOP 2 / G1" },
+      { "id": "RA-03", "title": "Materiali EGGER, campioni fisici e luce 2700–3000 K", "source": "Capitolato decorativi / G4" },
+      { "id": "RA-04", "title": "Moduli bancone, retrobanco e fresatura CNC", "source": "D01–D03" },
+      { "id": "RA-05", "title": "Panca canalettata, tessuti contract e sedute", "source": "D04" },
+      { "id": "RA-06", "title": "Illuminotecnica calda, dimmer e collaudo luce", "source": "D07 / G8" },
+      { "id": "RA-07", "title": "Preventivazione a stima preliminare vs preventivo definitivo", "source": "Preventivatore / G5" },
+      { "id": "RA-08", "title": "Collaudo, handover e manuale di manutenzione", "source": "SOP 12–13 / G8–G9" }
+    ]
+  },
+  "provenance": {
+    "conceptOrigin": "Studio di concept interno EMOTIVE × BONCORDO Factory / RAMIFICA",
+    "referenceNote": "Riferimento visivo: locale CHIMERA a Trieste, post Instagram costagroupofficial e chimerastudio.trieste. Render derivati dagli screenshot forniti da Eros, con sostituzione del nome. Non è una realizzazione Emotive, né un rilevamento metrico o prova della composizione dei materiali originali.",
+    "referenceRights": "third_party_reference",
+    "derivedRendersRights": "derived_internal_only",
+    "publicationAllowed": false,
+    "archive": {
+      "status": "archive_pending",
+      "expected": { "originalReferences": 10, "derivedRenders": 10, "dossierMarkdown": 1, "manifest": 1 },
+      "zipBytes": 22600000,
+      "sourceLink": "https://chatgpt.com/library?file_id=libfile_2006f674c71c8191b43bcdcbfb37a6e5&account_id=personal",
+      "driveFolder": "https://drive.google.com/drive/folders/1BYTG0tM8g9G--AnD60Ha0VtJ81cdSscy",
+      "driveStatus": "8 sottocartelle create; upload 20/20 rifiutati da Google (403 storageQuotaExceeded). Nessun file caricato o recuperato da Drive.",
+      "lastCheckedAt": "2026-12-30",
+      "note": "Il pacchetto ZIP non è presente sui dischi della macchina di sviluppo al momento del recupero; il link Libreria ChatGPT richiede sessione autenticata. L'import è pronto e non rigenera immagini."
+    }
+  },
+  "links": {
+    "notionDossier": "https://app.notion.com/p/44672e1d34d981a49f1af370da6b1763",
+    "notionBom": "https://app.notion.com/p/44672e1d34d981ac8a69eb287c96ae31",
+    "notionSuppliers": "https://app.notion.com/p/44672e1d34d98158b844cacb1e4e55e2",
+    "driveFolder": "https://drive.google.com/drive/folders/1BYTG0tM8g9G--AnD60Ha0VtJ81cdSscy",
+    "githubPr": "https://github.com/ero12300/Preventivatore-Progettazion-Emotive-/pull/14",
+    "firebaseProject": "emotive-main",
+    "crm": "SNODO"
+  },
+  "versions": [
+    { "version": "1.0-recovered", "date": "2026-12-30", "author": "Format Factory V1.0", "note": "Recupero dossier Notion (palette, abaco, decorativi, 7 dettagli, 24 voci BOM, 17 fornitori, SOP, QA) e messa in sicurezza interna. Nessun costo, quantità, SKU o certificazione inventata." }
+  ],
+  "createdAt": "2026-12-30",
+  "updatedAt": "2026-12-30"
+}

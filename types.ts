@@ -7,7 +7,8 @@ export enum AppView {
   INTERNAL_PORTAL = 'internal-portal',
   ADMIN_PRICING = 'admin-pricing',
   AUTH_PORTAL = 'auth-portal',
-  PARTNER_DASHBOARD = 'partner-dashboard'
+  PARTNER_DASHBOARD = 'partner-dashboard',
+  FORMAT_FACTORY = 'format-factory'
 }
 
 export interface ProjectState {
@@ -25,6 +26,8 @@ export interface ProjectState {
   location: string;
   squareMeters?: string;
   projectDescription?: string;
+  formatId?: string;
+  formatName?: string;
   
   // Prezzo Personalizzato
   totalPrice: number; // Prezzo totale progettazione (ex IVA)

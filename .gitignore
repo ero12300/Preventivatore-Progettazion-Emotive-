@@ -38,3 +38,7 @@ client_secret_*.json
 .env.*
 !.env.example
 
+
+# Format Factory runtime/private artifacts (generated locally, never committed)
+data/format-factory/runtime/
+data/format-factory/private/

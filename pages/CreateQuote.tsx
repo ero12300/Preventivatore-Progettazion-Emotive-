@@ -27,6 +27,7 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
       .map((v) => v.trim())
       .filter(Boolean)
   );
+  const [selectedFormat, setSelectedFormat] = useState<{ id: string; name?: string } | null>(null);
 
   const businessCategories = [
     "Ristorante Fine Dining",
@@ -64,6 +65,31 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
   const syncBusinessTypeField = (categories: string[]) => {
     updateProjectState({ businessType: categories.join(', ') });
   };
+
+  // Format Factory: deep-link "#create-quote?format=<id>" o selezione dalla vetrina.
+  useEffect(() => {
+    try {
+      const hash = window.location.hash || '';
+      const qIndex = hash.indexOf('?');
+      let formatId = qIndex > -1 ? (new URLSearchParams(hash.slice(qIndex + 1)).get('format') || '') : '';
+      const stored = sessionStorage.getItem('emotive_selected_format');
+      const parsed = stored ? JSON.parse(stored) : null;
+      if (!formatId && parsed?.id) formatId = String(parsed.id);
+      if (!formatId) return;
+      const info = parsed && String(parsed.id) === formatId ? parsed : { id: formatId, name: formatId.toUpperCase() };
+      setSelectedFormat({ id: formatId, name: info.name || formatId.toUpperCase() });
+      setProjectState((prev) => {
+        if (prev.formatId === formatId) return prev;
+        const desc = (prev.projectDescription || '').trim();
+        return {
+          ...prev,
+          formatId,
+          formatName: info.name || formatId.toUpperCase(),
+          projectDescription: desc ? prev.projectDescription : `Richiesta preventivo per il format ${info.name || formatId.toUpperCase()} (${formatId}).`,
+        };
+      });
+    } catch { /* deep-link non valido: nessun blocco del preventivatore */ }
+  }, [setProjectState]);
 
   const toggleCategory = (category: string) => {
     const isSelected = selectedCategories.includes(category);
@@ -124,6 +150,8 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
           referralCode: projectState.referralCode,
           totalPrice: projectState.totalPrice,
           depositPercentage: FIXED_DEPOSIT_PERCENT,
+          formatId: projectState.formatId || undefined,
+          formatName: selectedFormat?.name || projectState.formatName || undefined,
         }),
       });
 
@@ -226,6 +254,12 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
     <div className="min-h-screen bg-[#050505] pt-24 md:pt-32 pb-16 md:pb-40 px-4 sm:px-6">
       <div className="max-w-5xl mx-auto">
         
+        {selectedFormat && (
+          <div role="status" className="mx-auto mb-8 max-w-2xl border border-brand-gold/40 bg-brand-gold/10 px-4 py-3 text-center text-xs text-brand-gold">
+            Stai richiedendo un preventivo per il format <b>{selectedFormat.name || selectedFormat.id.toUpperCase()}</b> · la stima del preventivatore è separata dalla stima preliminare del format.
+          </div>
+        )}
+
         {/* Header */}
         <div className="mb-10 md:mb-20 text-center space-y-5 md:space-y-8">
           <div className="flex items-center justify-center gap-4">
