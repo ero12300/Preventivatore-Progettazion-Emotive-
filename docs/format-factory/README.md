@@ -69,7 +69,16 @@ Su questa macchina Windows il `npm run build` con minify esbuild può fallire pe
 - **Firebase (`emotive-main`)**: Firestore per snapshot vetrina e dati pubblicati; nessun bucket Storage disponibile/billing assente → media vetrina come file statici in `public/showcase-media`.
 - **GitHub**: codice e versionamento; **EROS OS**: orchestrazione/cataloghi; **Bitwarden/broker**: credenziali.
 
-## 7. Blocchi reali al 30/12/2026
+## 7. Verifica live (31/12/2026)
+
+- Dominio: https://preventivatore.emotivedesign.it (deployment produzione `dpl_CyS4PVXHDYQHxN51ng4uCsrgochA`).
+- `/api/format-factory/health` → 200 `store=firestore`, formats `["ambra"]`; `/api/format-factory/public/formats` → 200 count 0 (AMBRA interna, nessuna pubblicazione indebita); `/api/format-factory/formats` senza chiave → 401.
+- `POST /api/format-factory/formats/ambra/estimate` (pubblico) → 200 `stima_preliminare`, 24 righe, `totaleStima=null`, `scope=pubblico_senza_prezzi_interni`.
+- Pannello admin live: login con chiave, AMBRA caricata da Firestore, 24 voci BOM, gate pubblicazione bloccato, stima preliminare "da quotare".
+- Preview (`PR #15`): admin list/detail 200, stima admin 200 (Bespoke, corrispettivo progettazione 1050 € dal listino esistente per 120 m²), 7 dettagli CAD, DXF D02 parametrico con sviluppo 6200, workflow AMBRA completed 13 fasi `imageAnalysisPerformed=false`, job persistito su Firestore.
+- Vetrina live: 9 format dallo snapshot Firebase, tab Tutti (9) / Format originali personalizzabili (9) / Concept in sviluppo (0) / Realizzazioni eseguite (0), dettaglio senza refetch, CTA Richiedi preventivo, zero richieste Airtable. Mobile 320 e 390 px: nessun overflow, header 80 px, logo verticale compatto, CTA visibile. Evidenze: `docs/format-factory/evidence/live-*.png`.
+
+## 8. Blocchi reali al 31/12/2026
 
 1. Quota mensile API Airtable esaurita (`PUBLIC_API_BILLING_LIMIT_EXCEEDED`): la vetrina live funziona con snapshot Firestore testuale (9 progetti, senza immagini) fino al prossimo sync riuscito; i media nuovi vanno poi scaricati con `npm run showcase:sync:apply` e committati.
 2. Archivio AMBRA (ZIP 22,6 MB in Libreria ChatGPT) non scaricabile senza sessione autenticata e non presente su disco; Drive non accessibile/scrivibile per quota. 10 riferimenti + 10 render restano `archive_pending`; import pronto e non distruttivo.

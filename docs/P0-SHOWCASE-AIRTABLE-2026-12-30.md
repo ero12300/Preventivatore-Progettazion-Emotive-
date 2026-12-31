@@ -41,3 +41,12 @@ Vercel runtime production 30/12/2026 20:34:43 CET: `GET /api/projects/showcase`,
 
 ## Test automatici
 `node scripts/test-showcase-airtable.mjs` (scope, paginazione, stato, media, quota, snapshot v1/v2, last-good, cooldown) e `node scripts/test-showcase-sync.mjs` (backoff 503/429, quota fail-fast, reader Airtable fixture, apply atomico, media content-addressed, riuso incrementale senza richieste media, lock, failure isolation, preserve serverless, bootstrap legacy, health monitor).
+
+## Esito produzione — 31/12/2026
+- PR #14 unita in main (merge commit 80ec20d) e deployment produzione verificato e promosso sul dominio: `https://preventivatore.emotivedesign.it`.
+- `GET /api/projects/showcase` → **200**, `X-Showcase-Source: firebase`, `X-Showcase-Mode: snapshot`, `X-Showcase-Stale: 0`, 9 progetti (testo, `mediaStatus=text_only_bootstrap`). Zero chiamate Airtable dai visitatori.
+- `GET /api/projects/showcase-status` → 200, `health.severity=ok`, `issues=[]`, 9 progetti.
+- `GET /api/cron/showcase-sync` senza secret → **401 CRON_UNAUTHORIZED** (CRON_SECRET impostata in Production); cron quotidiano `0 4 * * *` configurato in `vercel.json`.
+- Web live verificato con Chrome: 1 sola chiamata `/api/projects/showcase`, nessuna richiesta `airtable.com`, dettaglio senza refetch, 4 tab categorie, mobile 320/390/412 px senza overflow, header 80 px, logo verticale compatto.
+- Nota: il deploy di produzione non era automaticamente agganciato ai domini del progetto; dopo la verifica è stato promosso con `vercel promote`.
+- Media immagini ancora da recuperare: quota Airtable esaurita (`PUBLIC_API_BILLING_LIMIT_EXCEEDED`). Al reset: `npm run showcase:sync` (dry-run) → `npm run showcase:sync:apply` → commit/push `public/showcase-media/` → verifica media 200. Fino ad allora la vetrina mostra le schede senza foto ("Foto non disponibile").
