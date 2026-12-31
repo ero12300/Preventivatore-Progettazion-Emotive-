@@ -144,6 +144,7 @@ try {
   console.log("PASS API Format Factory: auth, AMBRA 24/17, stima preliminare pubblica vs admin, gate pubblicazione, asset interni, tariffe validate, DXF parametrico, workflow onesto, lead con formatId, vetrina e preventivatore invariati");
 } catch (error) {
   console.error("API TEST FAILED:", error?.message || error);
+  if (process.env.DEBUG_API_TEST) console.error(error?.stack);
   console.error("Server logs tail:", logs.slice(-700));
   process.exitCode = 1;
 } finally {

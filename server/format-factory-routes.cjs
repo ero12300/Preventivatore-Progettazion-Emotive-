@@ -8,21 +8,23 @@ module.exports = function mountFormatFactoryRoutes(app, deps) {
   const repoRoot = path.resolve(__dirname, '..');
   const toUrl = (rel) => pathToFileURL(path.join(repoRoot, rel)).href;
   let modulesPromise = null;
-  const load = () => (modulesPromise ||= Promise.all([
-    import(toUrl('lib/format-factory/catalog.mjs')),
-    import(toUrl('lib/format-factory/estimator.mjs')),
-    import(toUrl('lib/format-factory/dxf.mjs')),
-    import(toUrl('lib/format-factory/rights.mjs')),
-    import(toUrl('lib/format-factory/store.mjs')),
-    import(toUrl('lib/format-factory/workflow.mjs')),
-  ]).then(([catalog, estimator, dxf, rights, store, workflow]) => ({ catalog, estimator, dxf, rights, store, workflow })));
+  const load = () => (modulesPromise ||= (app.locals && app.locals.formatFactoryModules
+    ? Promise.resolve(app.locals.formatFactoryModules)
+    : Promise.all([
+      import(toUrl('lib/format-factory/catalog.mjs')),
+      import(toUrl('lib/format-factory/estimator.mjs')),
+      import(toUrl('lib/format-factory/dxf.mjs')),
+      import(toUrl('lib/format-factory/rights.mjs')),
+      import(toUrl('lib/format-factory/store.mjs')),
+      import(toUrl('lib/format-factory/workflow.mjs')),
+    ]).then(([catalog, estimator, dxf, rights, store, workflow]) => ({ catalog, estimator, dxf, rights, store, workflow }))));
 
   let storePromise = null;
   async function getStore() {
     if (!storePromise) {
       storePromise = (async () => {
         const { store } = await load();
-        const runtimeDir = process.env.FORMAT_FACTORY_RUNTIME_DIR || store.DEFAULT_RUNTIME_DIR;
+        const runtimeDir = runtimeBase(store);
         let db = null;
         if (!DRY_RUN_MODE && process.env.FIREBASE_PROJECT_ID === 'emotive-main' && process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY) {
           try { db = getFirebaseDb(); } catch { db = null; }
@@ -31,6 +33,15 @@ module.exports = function mountFormatFactoryRoutes(app, deps) {
       })();
     }
     return storePromise;
+  }
+  // On Vercel the deployment filesystem is read-only: job archives go to /tmp.
+  // Note: .env.local pulled with Vercel CLI may contain VERCEL=1 locally, so an
+  // explicit FORMAT_FACTORY_RUNTIME_DIR always wins and dry-run uses the repo runtime dir.
+  function runtimeBase(storeMod) {
+    const explicit = process.env.FORMAT_FACTORY_RUNTIME_DIR;
+    if (explicit && explicit !== 'undefined') return explicit;
+    if (process.env.VERCEL === '1' && !DRY_RUN_MODE) return path.join(require('node:os').tmpdir(), 'format-factory');
+    return (storeMod && storeMod.DEFAULT_RUNTIME_DIR) || path.join(repoRoot, 'data', 'format-factory', 'runtime');
   }
 
   const requireAdmin = (req, res, next) => {
@@ -162,8 +173,8 @@ module.exports = function mountFormatFactoryRoutes(app, deps) {
     const store = await getStore();
     const { workflow } = await load();
     const body = req.body || {};
-    const runtimeDir = process.env.FORMAT_FACTORY_RUNTIME_DIR || (await load()).store.DEFAULT_RUNTIME_DIR;
-    const archiveDir = path.join(runtimeDir, 'archives', `${body.formatId || 'new'}-${Date.now()}`);
+    const storeMod = await load();
+    const archiveDir = path.join(runtimeBase(storeMod.store), 'archives', `${body.formatId || 'new'}-${Date.now()}`);
     const depsWf = { archiveDir, onJob: (job) => store.saveJob(job) };
     if (body.mode === 'existing') {
       const format = await store.getFormat(body.formatId);
