@@ -43,6 +43,8 @@
     "format-factory:import": "node scripts/format-factory/import-archive.mjs",
     "showcase:sync": "node scripts/sync-showcase-public-snapshot.mjs",
     "showcase:sync:apply": "node scripts/sync-showcase-public-snapshot.mjs --apply",
+    "v25:identity": "node scripts/v25-env-identity.mjs",
+    "v25:seed-media": "node scripts/v25-seed-showcase-media.mjs",
     "showcase:sync:legacy": "node scripts/sync-showcase-public-snapshot.mjs --from-legacy --apply",
     "showcase:monitor": "node scripts/showcase-quota-monitor.mjs"
   },

@@ -14,6 +14,7 @@ import InternalPortal from './pages/InternalPortal';
 import FormatFactory from './pages/FormatFactory';
 import { firebaseAuth, isFirebaseAuthConfigured } from './lib/firebase';
 import { readJsonOrThrow } from './lib/api';
+import { captureAttribution, trackConversion } from './lib/conversions';
 
 function getViewFromLocationHash(hashValue: string): AppView {
   const normalizedHash = hashValue.replace(/^#/, '');
@@ -39,6 +40,11 @@ const App: React.FC = () => {
     depositPercentage: 30,
     isPaid: false
   });
+
+  useEffect(() => {
+    captureAttribution();
+    void trackConversion("visit");
+  }, []);
 
   useEffect(() => {
     const handleHashChange = () => {
