@@ -2,6 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { AppView, ProjectState } from '../types';
 import { readJsonOrThrow } from '../lib/api';
+import { readAttribution, trackConversion } from '../lib/conversions';
 
 /** Acconto protocollo: fisso, non modificabile dal cliente. */
 const FIXED_DEPOSIT_PERCENT = 30;
@@ -28,6 +29,13 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
       .filter(Boolean)
   );
   const [selectedFormat, setSelectedFormat] = useState<{ id: string; name?: string } | null>(null);
+
+  useEffect(() => {
+    void trackConversion("quote_started", {
+      format_id: projectState.formatId || "",
+      format_name: projectState.formatName || "",
+    });
+  }, [projectState.formatId, projectState.formatName]);
 
   const businessCategories = [
     "Ristorante Fine Dining",
@@ -152,6 +160,7 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
           depositPercentage: FIXED_DEPOSIT_PERCENT,
           formatId: projectState.formatId || undefined,
           formatName: selectedFormat?.name || projectState.formatName || undefined,
+          attribution: readAttribution(),
         }),
       });
 
@@ -166,6 +175,10 @@ const CreateQuote: React.FC<CreateQuoteProps> = ({ setView, projectState, setPro
         leadCapturedAt: new Date().toISOString(),
         leadNumber: payload?.leadNumber || prev.leadNumber,
       }));
+      void trackConversion("lead_acquired", {
+        format_id: projectState.formatId || "",
+        format_name: selectedFormat?.name || projectState.formatName || "",
+      });
     } catch (err: any) {
       setLeadSaveError(err?.message || 'Errore salvataggio lead. Riprova.');
       return;

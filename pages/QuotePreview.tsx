@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { AppView, ProjectState } from '../types';
 import { readJsonOrThrow } from '../lib/api';
+import { readAttribution, trackConversion } from '../lib/conversions';
 
 interface QuotePreviewProps {
   setView: (view: AppView) => void;
@@ -24,6 +25,13 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
   const projectRef = useRef(projectState);
   projectRef.current = projectState;
   const autoSendStartedRef = useRef(false);
+
+  useEffect(() => {
+    void trackConversion("quote_completed", {
+      format_id: projectState.formatId || "",
+      format_name: projectState.formatName || "",
+    });
+  }, [projectState.formatId, projectState.formatName]);
   
   const vatRate = 0.22;
   const iban = "IT69J3609201600991466031460";
@@ -125,6 +133,7 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
             depositPercentage: ps.depositPercentage,
             formatId: ps.formatId || undefined,
             formatName: ps.formatName || undefined,
+            attribution: readAttribution(),
           }),
         });
 
@@ -135,6 +144,10 @@ const QuotePreview: React.FC<QuotePreviewProps> = ({ setView, projectState, setP
             leadCaptured: true,
             leadCapturedAt: new Date().toISOString(),
           }));
+          void trackConversion("lead_acquired", {
+            format_id: ps.formatId || "",
+            format_name: ps.formatName || "",
+          });
         } catch (leadError) {
           console.warn('Errore salvataggio lead:', leadError);
         }

@@ -3011,7 +3011,9 @@ app.post('/api/leads/save', async (req, res) => {
       projectDescription,
       discountCode,
       referralCode,
-      formatId
+      formatId,
+      formatName,
+      attribution
     } = req.body || {};
     
     // Validazione minima
@@ -3057,6 +3059,8 @@ app.post('/api/leads/save', async (req, res) => {
       address: address || '',
       projectDescription: projectDescription || '',
       formatId: typeof formatId === 'string' ? formatId.trim().slice(0, 80) : '',
+      formatName: typeof formatName === 'string' ? formatName.trim().slice(0, 80) : '',
+      attribution: sanitizeAttribution(attribution),
       totalPrice: effectiveTotalPrice,
       depositPercentage: effectiveDepositPercentage,
       depositTotal: depositTotal,
@@ -3209,6 +3213,97 @@ require('./format-factory-routes.cjs')(app, {
   getFirebaseDb,
   firebaseSelect,
   FIREBASE_QUOTES_COLLECTION,
+});
+
+function sanitizeAttribution(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const clip = (value) => String(value || '').trim().slice(0, 80);
+  return {
+    utm_source: clip(src.utm_source),
+    utm_medium: clip(src.utm_medium),
+    utm_campaign: clip(src.utm_campaign),
+    utm_content: clip(src.utm_content),
+  };
+}
+
+const CONVERSION_TYPES = new Set(['visit', 'quote_started', 'quote_completed', 'lead_acquired']);
+const CONVERSION_COLLECTION = 'emotive_conversion_events';
+
+app.post('/api/conversions/event', async (req, res) => {
+  try {
+    if (FIREBASE_PROJECT_ID !== 'emotive-main') {
+      return res.status(503).json({ ok: false, measured: false, message: 'Conversioni non configurate sul progetto emotive-main.' });
+    }
+    const type = String(req.body?.type || '');
+    if (!CONVERSION_TYPES.has(type)) {
+      return res.status(400).json({ ok: false, message: 'Tipo evento non valido.' });
+    }
+    const eventId = String(req.body?.event_id || '').trim().slice(0, 180);
+    if (!eventId) {
+      return res.status(400).json({ ok: false, message: 'event_id obbligatorio.' });
+    }
+    const attr = sanitizeAttribution(req.body || {});
+    const doc = {
+      type,
+      event_id: eventId,
+      session_hash: String(req.body?.session_id || '').slice(0, 80),
+      utm_source: attr.utm_source,
+      utm_medium: attr.utm_medium,
+      utm_campaign: attr.utm_campaign,
+      utm_content: attr.utm_content,
+      format_name: String(req.body?.format_name || '').trim().slice(0, 80),
+      format_id: String(req.body?.format_id || '').trim().slice(0, 80),
+      created_at: new Date().toISOString(),
+    };
+    const ref = getFirebaseDb().collection(CONVERSION_COLLECTION).doc(eventId.replace(/[^\w.:-]/g, '_'));
+    const existing = await ref.get();
+    if (!existing.exists) {
+      await ref.set(doc);
+    }
+    return res.json({ ok: true, deduplicated: existing.exists });
+  } catch (error) {
+    return res.status(503).json({ ok: false, measured: false, message: 'Evento conversione non registrato.' });
+  }
+});
+
+app.get('/api/conversions/summary', async (req, res) => {
+  try {
+    if (FIREBASE_PROJECT_ID !== 'emotive-main') {
+      return res.status(503).json({ ok: false, measured: false, message: 'Conversioni non configurate sul progetto emotive-main.' });
+    }
+    const snap = await getFirebaseDb().collection(CONVERSION_COLLECTION).limit(2000).get();
+    const counts = { visit: 0, quote_started: 0, quote_completed: 0, lead_acquired: 0 };
+    const by_content = {};
+    const by_channel = {};
+    const by_format = {};
+    snap.forEach((doc) => {
+      const row = doc.data() || {};
+      const type = String(row.type || '');
+      if (counts[type] !== undefined) counts[type] += 1;
+      const content = String(row.utm_content || 'non_attribuito');
+      const channel = String(row.utm_source || 'non_attribuito');
+      const format = String(row.format_name || row.format_id || 'non_attribuito');
+      by_content[content] = by_content[content] || { visit: 0, quote_started: 0, quote_completed: 0, lead_acquired: 0 };
+      by_channel[channel] = by_channel[channel] || { visit: 0, quote_started: 0, quote_completed: 0, lead_acquired: 0 };
+      by_format[format] = by_format[format] || { visit: 0, quote_started: 0, quote_completed: 0, lead_acquired: 0 };
+      if (counts[type] !== undefined) {
+        by_content[content][type] += 1;
+        by_channel[channel][type] += 1;
+        by_format[format][type] += 1;
+      }
+    });
+    return res.json({
+      ok: true,
+      measured: true,
+      counts,
+      by_content,
+      by_channel,
+      by_format,
+      privacy: { first_party_only: true, pii: false },
+    });
+  } catch (error) {
+    return res.status(503).json({ ok: false, measured: false, message: 'Riepilogo conversioni non disponibile.' });
+  }
 });
 
 // ---------------------------------------------------------------- API fallback

@@ -288,10 +288,18 @@ export async function downloadAssetToPublic({
     }
   } catch { /* directory missing: download below */ }
   const response = await fetchWithBackoff(asset.url, {}, { fetchImpl, sleep, retries: 3, baseDelayMs: retryBaseMs, onRetry, timeoutMs: 120_000 });
-  const mediaType = String(response.headers?.get?.("content-type") || "").split(";")[0].trim();
-  if (mediaType !== asset.type && mediaType !== "application/octet-stream") {
+  const mediaType = String(response.headers?.get?.("content-type") || "").split(";")[0].trim().toLowerCase();
+  const declared = String(asset.type || "").trim().toLowerCase();
+  const normalize = (value) => value.replace("image/jpg", "image/jpeg").replace("image/pjpeg", "image/jpeg");
+  const compatible = !mediaType
+    || mediaType === "application/octet-stream"
+    || mediaType === "binary/octet-stream"
+    || normalize(mediaType) === normalize(declared)
+    || (declared.startsWith("image/") && mediaType.startsWith("image/"))
+    || (declared.startsWith("video/") && mediaType.startsWith("video/"));
+  if (!compatible) {
     try { await response.body?.cancel(); } catch { /* ignore */ }
-    throw new SyncError("SHOWCASE_MEDIA_TYPE_MISMATCH", "Unexpected media type");
+    throw new SyncError("SHOWCASE_MEDIA_TYPE_MISMATCH", `Unexpected media type declared=${declared || "none"} received=${mediaType || "none"}`);
   }
   const buffer = Buffer.from(await response.arrayBuffer());
   if (buffer.length !== asset.size || buffer.length === 0 || buffer.length > maxBytes) {
